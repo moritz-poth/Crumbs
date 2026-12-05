@@ -3,7 +3,7 @@ import { t } from './i18n.js';
 import { checkRecipe, suggest, formatIngredient, parseIngredient, sourceLabel } from './core.js';
 import { SAMPLES } from './sample.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.1';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null };
 
