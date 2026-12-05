@@ -3,7 +3,7 @@ import { t } from './i18n.js';
 import { checkRecipe, suggest, formatIngredient, parseIngredient, sourceLabel } from './core.js';
 import { SAMPLES } from './sample.js';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null };
 
@@ -216,7 +216,7 @@ function shop() {
   }
   const order = [...groups.keys()].filter((k) => k !== 'other');
   const title = (k) => (k === 'gone' ? t('fromRecipe') : S.recipe(k).title);
-  const itemRow = (i) => `<li><button class="check-row${i.done ? ' done' : ''}" data-action="toggle" data-id="${esc(i.id)}" aria-pressed="${i.done}">
+  const itemRow = (i) => `<li><button class="check-row${i.done ? ' done' : ''}" data-action="toggle" data-id="${esc(i.id)}" aria-pressed="${i.done ? 'true' : 'false'}">
       <span class="circle" aria-hidden="true">${i.done ? svg(I.check, 14, 'stroke-width="3.2"') : ''}</span>
       <span class="name">${esc(i.name)}</span><span class="qty">${esc(i.qty)}</span></button></li>`;
   const group = (k, list_) => `<section class="card-box shop-group">

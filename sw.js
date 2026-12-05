@@ -1,6 +1,6 @@
 // Offline support: the app shell comes from the cache, then updates itself in the background.
 // Bump VERSION with every release so phones drop the old files.
-const VERSION = 'crumbs-0.1.0';
+const VERSION = 'crumbs-0.1.1';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'js/core.js', 'js/store.js', 'js/github.js', 'js/i18n.js', 'js/sample.js',
   'site.webmanifest', 'icons/favicon.svg', 'icons/favicon.ico', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png',

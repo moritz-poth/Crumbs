@@ -158,7 +158,8 @@ async function doSync(retry = true) {
   listeners.forEach((fn) => fn());
   try {
     const remote = await pull(cfg);
-    const merged = mergeData(data, remote.data);
+    // the repo is untrusted input like an import: clean it before it can reach the UI
+    const merged = mergeData(data, remote.data && normalizeImport(remote.data));
     const changed = JSON.stringify(merged) !== JSON.stringify(remote.data);
     sha = changed ? await push(cfg, merged, remote.sha) : remote.sha;
     // edits made while the request was running are newer than `merged`: keep them and sync again

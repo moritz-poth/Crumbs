@@ -91,3 +91,10 @@ test('every t() key used in the app exists in German', () => {
   const dynamic = ['syncError_auth', 'syncError_notfound', 'syncError_conflict', 'syncError_network', 'syncError_server'];
   for (const k of [...keys.filter((k) => !k.endsWith('_')), ...dynamic]) assert.ok(k in de, `missing text: ${k}`);
 });
+
+test('normalizeImport turns hostile field types into safe values', () => {
+  const d = normalizeImport({ recipes: [], shopping: [{ name: 'x', done: '"><img src=x onerror=alert(1)>', qty: { a: 1 } }], pantry: [{ name: 5 }] });
+  assert.equal(d.shopping[0].done, true);
+  assert.equal(typeof d.shopping[0].qty, 'string');
+  assert.equal(d.pantry[0].name, '5');
+});
