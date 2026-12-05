@@ -12,3 +12,8 @@ deletions are tombstones (`deleted: true`).
 - Bump `VERSION` in `sw.js` and `js/app.js` on every release, otherwise phones keep old files.
 - Tests: `npm test` (core logic + fake GitHub API). Visual check: headless Chrome screenshots at 390×844 and 1280×800.
 - Commit/push only when the user asks; identity moritz-poth <mail@moritz-poth.com>.
+- New data fields: an older app version drops fields it does not know when it normalizes and syncs back
+  (data loss). Ship the app version that understands a field first, let every device update, only then write it.
+- Video analyzer (~/Documents/GitHub/VideoAnalyzer, `to_crumbs`) writes recipes with id `va-<video id>`,
+  ingredients as `{ text, group }` (parsed by `normalizeImport`) and photos to `photos/va-<id>.jpg` in the data repo.
+  Photos load via the contents API with the token and are cached in Cache Storage `crumbs-photos`.

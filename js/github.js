@@ -67,3 +67,16 @@ export async function push(cfg, data, sha) {
   if (!res.ok) throw new SyncError('server', res.status);
   return (await res.json()).content.sha;
 }
+
+// A photo from the data repo as a Blob (private repo: needs the token, so no plain <img src> link).
+export async function fetchPhoto(cfg, path) {
+  let res;
+  try {
+    res = await fetch(`${API}/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${path}`,
+      { headers: { ...headers(cfg), Accept: 'application/vnd.github.raw+json' } });
+  } catch {
+    throw new SyncError('network', 0);
+  }
+  if (!res.ok) throw new SyncError(res.status === 404 ? 'notfound' : 'server', res.status);
+  return res.blob();
+}

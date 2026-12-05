@@ -98,3 +98,15 @@ test('normalizeImport turns hostile field types into safe values', () => {
   assert.equal(typeof d.shopping[0].qty, 'string');
   assert.equal(d.pantry[0].name, '5');
 });
+
+test('normalizeImport takes analyzer ingredients with groups and only safe photo paths', () => {
+  const d = normalizeImport({ recipes: [
+    { id: 'va-1', title: 'Nudeln', photo: 'photos/va-1.jpg', ingredients: [{ text: '250 g Nudeln', group: 'Für die Nudeln' }, { text: '2 EL Sojasauce', group: 'Für die Sauce' }] },
+    { id: 'x', title: 'Böse', photo: '../../etc/passwd', ingredients: [] },
+    { id: 'y', title: 'Böse 2', photo: 'https://evil.example/a.jpg', ingredients: [] },
+  ] });
+  assert.deepEqual(d.recipes[0].ingredients[1], { amount: 2, unit: 'EL', name: 'Sojasauce', group: 'Für die Sauce' });
+  assert.equal(d.recipes[0].photo, 'photos/va-1.jpg');
+  assert.equal(d.recipes[1].photo, undefined);
+  assert.equal(d.recipes[2].photo, undefined);
+});

@@ -12,6 +12,7 @@ Crumbs is a web app (PWA): open it in Safari and add it to the Home Screen (iPho
 - **Was koche ich?** – list what you have; Crumbs suggests recipes that work now or need one or two extra items
 - **Einkauf** – shopping list grouped by recipe plus your own items, tick off with a tap
 - Works offline; optional sync between devices through a private GitHub repo
+- Photos and ingredient groups ("Für die Sauce:") – recipes from the video analyzer arrive with both
 - Export / import of everything as one JSON file
 
 ## Sync between iPhone and Mac

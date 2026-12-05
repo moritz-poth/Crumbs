@@ -60,7 +60,7 @@ export const de = {
   fSource: 'Link zum Video oder zur Seite',
   fIngredients: 'Zutaten',
   fIngredientsPh: '400 ml Kokosmilch\n2 EL rote Currypaste\n1 Zwiebel',
-  fIngredientsHint: 'Eine Zutat pro Zeile, Menge vorne.',
+  fIngredientsHint: 'Eine Zutat pro Zeile, Menge vorne. Gruppen als eigene Zeile mit Doppelpunkt, z. B. „Für die Sauce:“.',
   fSteps: 'Zubereitung',
   fStepsPh: 'Zwiebel würfeln und anschwitzen.\nCurrypaste kurz mitrösten.',
   fStepsHint: 'Ein Schritt pro Zeile.',

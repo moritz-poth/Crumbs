@@ -130,6 +130,18 @@ export function mergeData(local, remote) {
   };
 }
 
+export const PHOTO_PATH = /^photos\/[A-Za-z0-9_-]{1,80}\.(jpg|jpeg|png|webp)$/;
+
+// One ingredient from any source: "400 ml Kokosmilch", { text, group } (video analyzer) or { amount, unit, name, group }.
+function cleanIngredient(i) {
+  let out = null;
+  if (typeof i === 'string') out = parseIngredient(i);
+  else if (i && typeof i === 'object' && typeof i.text === 'string') out = parseIngredient(i.text);
+  else if (i && typeof i === 'object') out = { amount: Number.isFinite(i.amount) ? i.amount : null, unit: String(i.unit || ''), name: String(i.name || '') };
+  if (out && i && typeof i === 'object' && i.group) out.group = String(i.group);
+  return out;
+}
+
 // Accepts a Crumbs backup or a bare list of recipes (e.g. from the video analyzer); returns clean data or throws.
 export function normalizeImport(raw) {
   const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -146,11 +158,11 @@ export function normalizeImport(raw) {
       servings: Number(r.servings) > 0 ? Number(r.servings) : 2,
       tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
       sourceUrl: String(r.sourceUrl || r.url || ''),
-      ingredients: (Array.isArray(r.ingredients) ? r.ingredients : []).map((i) => (typeof i === 'string' ? parseIngredient(i)
-        : i && typeof i === 'object' ? { amount: Number.isFinite(i.amount) ? i.amount : null, unit: String(i.unit || ''), name: String(i.name || '') } : null))
-        .filter((i) => i && i.name),
+      ingredients: (Array.isArray(r.ingredients) ? r.ingredients : []).map(cleanIngredient).filter((i) => i && i.name),
       steps: (Array.isArray(r.steps) ? r.steps : []).map(String).filter(Boolean),
       notes: String(r.notes || ''),
+      // only a file inside the data repo's photos/ folder; anything else (URLs, ../) is dropped
+      ...(typeof r.photo === 'string' && PHOTO_PATH.test(r.photo) ? { photo: r.photo } : {}),
       createdAt: String(r.createdAt || stamp),
       updatedAt: String(r.updatedAt || stamp),
       ...(r.deleted ? { deleted: true } : {}),

@@ -3,7 +3,7 @@ import { t } from './i18n.js';
 import { checkRecipe, suggest, formatIngredient, parseIngredient, sourceLabel } from './core.js';
 import { SAMPLES } from './sample.js';
 
-export const VERSION = '0.1.1';
+export const VERSION = '0.2.0';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null };
 
@@ -26,6 +26,7 @@ const I = {
   link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
 };
 // the app's own motif: ink bowl, used as photo placeholder
+const photo = (r) => (r.photo ? `<img class="photo" data-photo="${esc(r.photo)}" alt="">` : '');
 const BOWL = '<svg class="bowl" viewBox="0 0 120 80" aria-hidden="true"><path d="M14 30 C14 70 106 70 106 30 Z" fill="var(--surface)" stroke="var(--text)" stroke-width="3.5" stroke-linejoin="round"/><path d="M48 66 H72" stroke="var(--text)" stroke-width="3.5" stroke-linecap="round"/></svg>';
 
 // ---------- routing ----------
@@ -42,6 +43,30 @@ function render() {
   const tab = { list: 'list', r: 'list', edit: 'list', new: 'list', kochen: 'kochen', einkauf: 'einkauf', einstellungen: 'einstellungen' }[r.view] || 'list';
   app.innerHTML = nav(tab) + `<main class="main" id="main">${(views[r.view] || list)(r.id)}</main>`;
   if (focused) document.getElementById(focused)?.focus();
+  hydratePhotos();
+}
+
+function hydratePhotos() {
+  for (const img of app.querySelectorAll('img[data-photo]')) {
+    S.photoUrl(img.dataset.photo).then((url) => {
+      if (!url) return;
+      img.onload = () => img.classList.add('loaded');
+      img.src = url;
+    }).catch(() => {}); // offline or missing: the bowl placeholder stays
+  }
+}
+
+// "Für die Sauce:" starts a group; every other line is an ingredient of the current group
+function parseIngredientLines(text) {
+  let group = '';
+  const out = [];
+  for (const line of String(text).split('\n').map((x) => x.trim()).filter(Boolean)) {
+    const g = line.match(/^(.+):$/);
+    if (g && !/^\d/.test(line)) { group = g[1].trim(); continue; }
+    const ing = parseIngredient(line);
+    if (ing) out.push(group ? { ...ing, group } : ing);
+  }
+  return out;
 }
 
 function nav(active) {
@@ -73,7 +98,7 @@ function cards() {
   return list_.map((r) => {
     const src = sourceLabel(r.sourceUrl);
     return `<a class="card" href="#/r/${encodeURIComponent(r.id)}">
-      <div class="thumb" style="background:${tint(r.id)}">${BOWL}${src ? `<span class="badge-src">${svg(I.play, 10)}${esc(src)}</span>` : ''}</div>
+      <div class="thumb" style="background:${tint(r.id)}">${BOWL}${photo(r)}${src ? `<span class="badge-src">${svg(I.play, 10)}${esc(src)}</span>` : ''}</div>
       <div class="card-title">${esc(r.title)}</div>
       ${r.time ? `<div class="meta">${svg(I.clock, 14)}${esc(r.time)}</div>` : ''}
     </a>`;
@@ -118,7 +143,7 @@ function detail(id) {
   const addCount = check ? check.missing.length : (r.ingredients || []).length;
   const confirm = ui.confirmDelete === id;
   return `<article class="recipe">
-    <div class="hero" style="background:${tint(r.id)}">${BOWL}
+    <div class="hero" style="background:${tint(r.id)}">${BOWL}${photo(r)}
       <a class="float-btn left" href="#/" aria-label="${t('back')}" title="${t('back')}">${svg(I.back)}</a>
       ${r.sourceUrl ? `<a class="float-btn right" href="${esc(safeUrl(r.sourceUrl))}" target="_blank" rel="noopener noreferrer">${svg(src === 'Web' ? I.link : I.play, 14)}${esc(src)}</a>` : ''}
     </div>
@@ -133,12 +158,13 @@ function detail(id) {
           <button data-action="servings" data-id="${esc(id)}" data-delta="1" aria-label="${t('more')}">+</button>
         </div>
       </div>
-      <ul class="ing card-box">${(r.ingredients || []).map((i) => {
+      <ul class="ing card-box">${(r.ingredients || []).map((i, n, all) => {
+        const head = i.group && i.group !== (all[n - 1] || {}).group ? `<li class="group-head">${esc(i.group)}</li>` : '';
         const miss = missing.has(i);
         const mark = !check ? '' : miss
           ? `<span class="mark miss" role="img" aria-label="${t('missing')}"></span>`
           : `<span class="mark have" role="img" aria-label="${t('have')}">${svg(I.check, 12)}</span>`;
-        return `<li>${mark}<span class="amt">${esc(formatIngredient(i, factor))}</span><span class="name">${esc(i.name)}</span>${miss ? `<span class="miss-label">${t('missing')}</span>` : ''}</li>`;
+        return `${head}<li>${mark}${(i.amount ?? null) !== null || i.unit ? `<span class="amt">${esc(formatIngredient(i, factor))}</span>` : ''}<span class="name">${esc(i.name)}</span>${miss ? `<span class="miss-label">${t('missing')}</span>` : ''}</li>`;
       }).join('') || `<li class="muted">${t('noIngredients')}</li>`}</ul>
       ${!check ? `<p class="muted small">${t('pantryHint')}</p>` : ''}
       ${addCount ? `<button class="btn primary wide" data-action="to-shopping" data-id="${esc(id)}">${svg(I.plus)}${check ? t('addMissing', addCount) : t('addAll')}</button>` : `<p class="ok-line">${t('allThere')}</p>`}
@@ -159,7 +185,9 @@ function edit(id) {
   const r = id ? S.recipe(id) : null;
   if (id && !r) return notFound();
   const v = r || { title: '', time: '', servings: 2, tags: [], sourceUrl: '', ingredients: [], steps: [], notes: '' };
-  const ingText = (v.ingredients || []).map((i) => [formatIngredient(i), i.name].filter(Boolean).join(' ')).join('\n');
+  // groups appear as their own line ending in a colon, e.g. "Für die Sauce:"
+  const ingText = (v.ingredients || []).map((i, n, all) => (i.group && i.group !== (all[n - 1] || {}).group ? `${i.group}:\n` : '')
+    + [formatIngredient(i), i.name].filter(Boolean).join(' ')).join('\n');
   return `<form class="form" data-form="recipe" data-id="${esc(id || '')}">
     <header class="page-head"><h1>${r ? t('editRecipe') : t('newRecipe')}</h1></header>
     <label>${t('fTitle')}<input name="title" required value="${esc(v.title)}" placeholder="${t('fTitlePh')}"></label>
@@ -186,7 +214,7 @@ function cook() {
   const res = suggest(S.recipes(), names, S.staples());
   const row = (x, soon) => `<div class="sug">
       <a class="sug-main" href="#/r/${encodeURIComponent(x.recipe.id)}">
-        <span class="sug-thumb" style="background:${tint(x.recipe.id)}"></span>
+        <span class="sug-thumb" style="background:${tint(x.recipe.id)}">${photo(x.recipe)}</span>
         <span class="sug-text"><span class="sug-title">${esc(x.recipe.title)}</span>
         ${soon ? `<span class="sug-miss">${t('missingList', x.missing.map((m) => m.name).join(', '))}</span>` : `<span class="muted small">${esc(x.recipe.time || '')}</span>`}</span>
       </a>
@@ -369,7 +397,7 @@ app.addEventListener('submit', async (e) => {
       servings: Math.max(1, Number(v.servings) || 2),
       tags: v.tags.split(',').map((x) => x.trim()).filter(Boolean),
       sourceUrl: v.sourceUrl.trim(),
-      ingredients: lines(v.ingredients).map(parseIngredient).filter(Boolean),
+      ingredients: parseIngredientLines(v.ingredients),
       steps: lines(v.steps).map((s) => s.replace(/^\d+[.)]\s*/, '')),
       notes: v.notes.trim(),
     });

@@ -1,6 +1,6 @@
 // App state: kept in localStorage (works offline), mirrored to GitHub when sync is set up.
 import { emptyData, mergeData, normalizeImport, now, uid, parseIngredient } from './core.js';
-import { pull, push, SyncError } from './github.js';
+import { pull, push, fetchPhoto, SyncError } from './github.js';
 
 const DATA_KEY = 'crumbs.data';
 const SYNC_KEY = 'crumbs.github';
@@ -181,3 +181,22 @@ async function doSync(retry = true) {
 
 addEventListener('online', () => syncConfig() && syncNow());
 addEventListener('visibilitychange', () => document.visibilityState === 'visible' && syncConfig() && syncNow());
+
+// --- photos: kept in Cache Storage after the first download, so they also show offline ---
+const photoUrls = new Map();
+export async function photoUrl(path) {
+  if (photoUrls.has(path)) return photoUrls.get(path);
+  const key = new Request(new URL('__photos/' + path, location.href));
+  const cache = 'caches' in self ? await caches.open('crumbs-photos') : null;
+  let res = cache && (await cache.match(key));
+  if (!res) {
+    const cfg = syncConfig();
+    if (!cfg) return null;
+    const blob = await fetchPhoto(cfg, path);
+    res = new Response(blob, { headers: { 'Content-Type': blob.type || 'image/jpeg' } });
+    if (cache) await cache.put(key, res.clone());
+  }
+  const url = URL.createObjectURL(await res.blob());
+  photoUrls.set(path, url);
+  return url;
+}
