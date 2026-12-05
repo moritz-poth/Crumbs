@@ -1,0 +1,407 @@
+import * as S from './store.js';
+import { t } from './i18n.js';
+import { checkRecipe, suggest, formatIngredient, parseIngredient, sourceLabel } from './core.js';
+import { SAMPLES } from './sample.js';
+
+export const VERSION = '0.1.0';
+const app = document.getElementById('app');
+const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null };
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tint = (id) => ([...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % 2 ? 'var(--p2)' : 'var(--p1)');
+
+const svg = (d, size = 20, extra = '') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
+const I = {
+  book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
+  pot: '<path d="M4 10h16v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M2 10h20"/><path d="M9 6c0-1 1-1.5 1-2.5M14 6c0-1 1-1.5 1-2.5"/>',
+  list: '<circle cx="5" cy="7" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="5" cy="17" r="1.4"/><path d="M10 7h10M10 12h10M10 17h10"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  check: '<path d="m6 12 4 4 8-8"/>',
+  play: '<path d="M7 4v16l13-8z" fill="currentColor" stroke="none"/>',
+  link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
+};
+// the app's own motif: ink bowl, used as photo placeholder
+const BOWL = '<svg class="bowl" viewBox="0 0 120 80" aria-hidden="true"><path d="M14 30 C14 70 106 70 106 30 Z" fill="var(--surface)" stroke="var(--text)" stroke-width="3.5" stroke-linejoin="round"/><path d="M48 66 H72" stroke="var(--text)" stroke-width="3.5" stroke-linecap="round"/></svg>';
+
+// ---------- routing ----------
+function route() {
+  const h = location.hash.replace(/^#\/?/, '');
+  const [view, id] = h.split('/');
+  return { view: view || 'list', id: id ? decodeURIComponent(id) : null };
+}
+
+function render() {
+  const focused = document.activeElement && document.activeElement.id;
+  const r = route();
+  const views = { list, r: detail, edit, new: edit, kochen: cook, einkauf: shop, einstellungen: settings };
+  const tab = { list: 'list', r: 'list', edit: 'list', new: 'list', kochen: 'kochen', einkauf: 'einkauf', einstellungen: 'einstellungen' }[r.view] || 'list';
+  app.innerHTML = nav(tab) + `<main class="main" id="main">${(views[r.view] || list)(r.id)}</main>`;
+  if (focused) document.getElementById(focused)?.focus();
+}
+
+function nav(active) {
+  const open = S.shopping().filter((s) => !s.done).length;
+  const item = (key, href, icon, label, badge = '') => `<a class="nav-item${active === key ? ' active' : ''}" href="${href}"${active === key ? ' aria-current="page"' : ''}>${svg(icon)}<span>${label}</span>${badge}</a>`;
+  return `<nav class="nav" aria-label="${t('navLabel')}">
+    <div class="nav-brand"><img src="icons/favicon.svg" alt="" width="28" height="28"><span>Crumbs</span></div>
+    ${item('list', '#/', I.book, t('tabRecipes'))}
+    ${item('kochen', '#/kochen', I.pot, t('tabCook'))}
+    ${item('einkauf', '#/einkauf', I.list, t('tabShop'), open ? `<span class="badge" aria-label="${t('openItems', open)}">${open}</span>` : '')}
+    ${item('einstellungen', '#/einstellungen', I.gear, t('tabSettings')).replace('nav-item', 'nav-item nav-settings')}
+  </nav>`;
+}
+
+// ---------- collection ----------
+function filtered() {
+  const q = ui.query.trim().toLowerCase();
+  return S.recipes().filter((r) => {
+    if (ui.filter === 'video' && !/instagram|youtu|tiktok/i.test(r.sourceUrl || '')) return false;
+    if (ui.filter.startsWith('tag:') && !(r.tags || []).includes(ui.filter.slice(4))) return false;
+    if (!q) return true;
+    return [r.title, ...(r.tags || []), ...(r.ingredients || []).map((i) => i.name)].some((s) => String(s).toLowerCase().includes(q));
+  });
+}
+
+function cards() {
+  const list_ = filtered();
+  if (!list_.length) return `<p class="muted empty-line">${t('noMatch')}</p>`;
+  return list_.map((r) => {
+    const src = sourceLabel(r.sourceUrl);
+    return `<a class="card" href="#/r/${encodeURIComponent(r.id)}">
+      <div class="thumb" style="background:${tint(r.id)}">${BOWL}${src ? `<span class="badge-src">${svg(I.play, 10)}${esc(src)}</span>` : ''}</div>
+      <div class="card-title">${esc(r.title)}</div>
+      ${r.time ? `<div class="meta">${svg(I.clock, 14)}${esc(r.time)}</div>` : ''}
+    </a>`;
+  }).join('');
+}
+
+function list() {
+  const all = S.recipes();
+  const header = `<header class="page-head">
+      <div><p class="muted">${t('recipeCount', all.length)}</p><h1>${t('recipesTitle')}</h1></div>
+      <div class="head-actions">
+        <a class="icon-btn only-phone" href="#/einstellungen" aria-label="${t('tabSettings')}" title="${t('tabSettings')}">${svg(I.gear)}</a>
+        <a class="round-btn" href="#/new" aria-label="${t('addRecipe')}" title="${t('addRecipe')}">${svg(I.plus, 22)}</a>
+      </div>
+    </header>`;
+  if (!all.length) {
+    return header + `<section class="empty">
+      ${BOWL}<h2>${t('emptyTitle')}</h2><p class="muted">${t('emptyText')}</p>
+      <div class="row"><a class="btn primary" href="#/new">${t('addRecipe')}</a><button class="btn" data-action="samples">${t('loadSamples')}</button></div>
+    </section>`;
+  }
+  const tagCount = {};
+  all.forEach((r) => (r.tags || []).forEach((g) => (tagCount[g] = (tagCount[g] || 0) + 1)));
+  const tags = Object.entries(tagCount).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([g]) => g);
+  const chip = (key, label) => `<button class="chip${ui.filter === key ? ' on' : ''}" data-action="filter" data-key="${esc(key)}" aria-pressed="${ui.filter === key}">${esc(label)}</button>`;
+  return header + `
+    <label class="search">${svg(I.search, 18)}<input id="search" type="search" placeholder="${t('searchPlaceholder')}" aria-label="${t('searchLabel')}" value="${esc(ui.query)}"></label>
+    <div class="chips">${chip('all', t('filterAll'))}${chip('video', t('filterVideo'))}${tags.map((g) => chip('tag:' + g, g)).join('')}</div>
+    <div class="grid" id="grid">${cards()}</div>`;
+}
+
+// ---------- recipe ----------
+function detail(id) {
+  const r = S.recipe(id);
+  if (!r) return notFound();
+  const servings = ui.servings[id] || r.servings || 2;
+  const factor = servings / (r.servings || 2);
+  const pantry = S.pantry().map((p) => p.name);
+  const check = pantry.length ? checkRecipe(r, pantry, S.staples()) : null;
+  const missing = new Set(check ? check.missing : []);
+  const src = sourceLabel(r.sourceUrl);
+  const addCount = check ? check.missing.length : (r.ingredients || []).length;
+  const confirm = ui.confirmDelete === id;
+  return `<article class="recipe">
+    <div class="hero" style="background:${tint(r.id)}">${BOWL}
+      <a class="float-btn left" href="#/" aria-label="${t('back')}" title="${t('back')}">${svg(I.back)}</a>
+      ${r.sourceUrl ? `<a class="float-btn right" href="${esc(safeUrl(r.sourceUrl))}" target="_blank" rel="noopener noreferrer">${svg(src === 'Web' ? I.link : I.play, 14)}${esc(src)}</a>` : ''}
+    </div>
+    <div class="sheet">
+      <h1>${esc(r.title)}</h1>
+      <div class="chips static">${r.time ? `<span class="chip on-p1">${svg(I.clock, 14)}${esc(r.time)}</span>` : ''}${(r.tags || []).map((g) => `<span class="chip on-p2">${esc(g)}</span>`).join('')}</div>
+      <div class="section-head">
+        <h2>${t('ingredients')}</h2>
+        <div class="stepper" role="group" aria-label="${t('servings')}">
+          <button data-action="servings" data-id="${esc(id)}" data-delta="-1" aria-label="${t('fewer')}">−</button>
+          <span>${t('servingsN', servings)}</span>
+          <button data-action="servings" data-id="${esc(id)}" data-delta="1" aria-label="${t('more')}">+</button>
+        </div>
+      </div>
+      <ul class="ing card-box">${(r.ingredients || []).map((i) => {
+        const miss = missing.has(i);
+        const mark = !check ? '' : miss
+          ? `<span class="mark miss" role="img" aria-label="${t('missing')}"></span>`
+          : `<span class="mark have" role="img" aria-label="${t('have')}">${svg(I.check, 12)}</span>`;
+        return `<li>${mark}<span class="amt">${esc(formatIngredient(i, factor))}</span><span class="name">${esc(i.name)}</span>${miss ? `<span class="miss-label">${t('missing')}</span>` : ''}</li>`;
+      }).join('') || `<li class="muted">${t('noIngredients')}</li>`}</ul>
+      ${!check ? `<p class="muted small">${t('pantryHint')}</p>` : ''}
+      ${addCount ? `<button class="btn primary wide" data-action="to-shopping" data-id="${esc(id)}">${svg(I.plus)}${check ? t('addMissing', addCount) : t('addAll')}</button>` : `<p class="ok-line">${t('allThere')}</p>`}
+      ${(r.steps || []).length ? `<h2>${t('steps')}</h2><ol class="steps">${r.steps.map((s) => `<li><span>${esc(s)}</span></li>`).join('')}</ol>` : ''}
+      ${r.notes ? `<h2>${t('notes')}</h2><p class="notes">${esc(r.notes)}</p>` : ''}
+      <div class="row actions">
+        <a class="btn" href="#/edit/${encodeURIComponent(id)}">${t('edit')}</a>
+        <button class="btn${confirm ? ' danger' : ''}" data-action="delete" data-id="${esc(id)}">${confirm ? t('confirmDelete') : t('delete')}</button>
+      </div>
+    </div>
+  </article>`;
+}
+
+const safeUrl = (u) => (/^https?:\/\//i.test(u) ? u : '#');
+const notFound = () => `<section class="empty"><h2>${t('notFound')}</h2><a class="btn" href="#/">${t('back')}</a></section>`;
+
+function edit(id) {
+  const r = id ? S.recipe(id) : null;
+  if (id && !r) return notFound();
+  const v = r || { title: '', time: '', servings: 2, tags: [], sourceUrl: '', ingredients: [], steps: [], notes: '' };
+  const ingText = (v.ingredients || []).map((i) => [formatIngredient(i), i.name].filter(Boolean).join(' ')).join('\n');
+  return `<form class="form" data-form="recipe" data-id="${esc(id || '')}">
+    <header class="page-head"><h1>${r ? t('editRecipe') : t('newRecipe')}</h1></header>
+    <label>${t('fTitle')}<input name="title" required value="${esc(v.title)}" placeholder="${t('fTitlePh')}"></label>
+    <div class="two">
+      <label>${t('fTime')}<input name="time" value="${esc(v.time)}" placeholder="${t('fTimePh')}"></label>
+      <label>${t('fServings')}<input name="servings" type="number" min="1" max="50" inputmode="numeric" value="${esc(v.servings)}"></label>
+    </div>
+    <label>${t('fTags')}<input name="tags" value="${esc((v.tags || []).join(', '))}" placeholder="${t('fTagsPh')}"></label>
+    <label>${t('fSource')}<input name="sourceUrl" type="url" value="${esc(v.sourceUrl)}" placeholder="https://…"></label>
+    <label>${t('fIngredients')}<textarea name="ingredients" rows="8" placeholder="${t('fIngredientsPh')}">${esc(ingText)}</textarea><span class="hint">${t('fIngredientsHint')}</span></label>
+    <label>${t('fSteps')}<textarea name="steps" rows="8" placeholder="${t('fStepsPh')}">${esc((v.steps || []).join('\n'))}</textarea><span class="hint">${t('fStepsHint')}</span></label>
+    <label>${t('fNotes')}<textarea name="notes" rows="3">${esc(v.notes)}</textarea></label>
+    <div class="row actions">
+      <button class="btn primary" type="submit">${t('save')}</button>
+      <a class="btn" href="${r ? '#/r/' + encodeURIComponent(id) : '#/'}">${t('cancel')}</a>
+    </div>
+  </form>`;
+}
+
+// ---------- what can I cook ----------
+function cook() {
+  const pantry = S.pantry();
+  const names = pantry.map((p) => p.name);
+  const res = suggest(S.recipes(), names, S.staples());
+  const row = (x, soon) => `<div class="sug">
+      <a class="sug-main" href="#/r/${encodeURIComponent(x.recipe.id)}">
+        <span class="sug-thumb" style="background:${tint(x.recipe.id)}"></span>
+        <span class="sug-text"><span class="sug-title">${esc(x.recipe.title)}</span>
+        ${soon ? `<span class="sug-miss">${t('missingList', x.missing.map((m) => m.name).join(', '))}</span>` : `<span class="muted small">${esc(x.recipe.time || '')}</span>`}</span>
+      </a>
+      ${soon ? `<button class="ring-btn" data-action="soon-to-shopping" data-id="${esc(x.recipe.id)}" aria-label="${t('addMissingShort')}" title="${t('addMissingShort')}">${svg(I.plus, 18)}</button>` : `<span class="pill-ok">${svg(I.check, 12)}${t('allThereShort')}</span>`}
+    </div>`;
+  return `<header class="page-head"><h1>${t('cookTitle')}</h1></header>
+    <section class="card-box pad">
+      <div class="label-row"><span class="strong">${t('iHave')}</span>${pantry.length ? `<button class="link-btn" data-action="pantry-clear">${t('clearAll')}</button>` : ''}</div>
+      <div class="chips wrap">${pantry.map((p, n) => `<span class="chip ${n % 2 ? 'on-p2' : 'on-p1'}">${esc(p.name)}<button class="chip-x" data-action="pantry-remove" data-id="${esc(p.id)}" aria-label="${t('removeX', p.name)}" title="${t('remove')}">${svg(I.x, 12)}</button></span>`).join('')}</div>
+      <label class="search inset">${svg(I.plus, 16)}<input id="pantry-input" placeholder="${t('pantryPh')}" aria-label="${t('pantryLabel')}" enterkeyhint="done"></label>
+      <p class="muted small">${t('staplesHint', S.staples().join(', '))}</p>
+    </section>
+    ${!pantry.length ? `<p class="muted">${t('cookEmpty')}</p>` : !res.now.length && !res.soon.length ? `<p class="muted">${t('cookNone')}</p>` : ''}
+    ${res.now.length ? `<h2>${t('readyNow')} <span class="muted count">· ${res.now.length}</span></h2>${res.now.map((x) => row(x, false)).join('')}` : ''}
+    ${res.soon.length ? `<h2>${t('smallShop')} <span class="muted count">· ${res.soon.length}</span></h2>${res.soon.map((x) => row(x, true)).join('')}` : ''}`;
+}
+
+// ---------- shopping list ----------
+function shop() {
+  const items = S.shopping();
+  const open = items.filter((i) => !i.done).length;
+  const groups = new Map();
+  for (const it of items) {
+    const key = it.recipeId && S.recipe(it.recipeId) ? it.recipeId : (it.recipeId ? 'gone' : 'other');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(it);
+  }
+  const order = [...groups.keys()].filter((k) => k !== 'other');
+  const title = (k) => (k === 'gone' ? t('fromRecipe') : S.recipe(k).title);
+  const itemRow = (i) => `<li><button class="check-row${i.done ? ' done' : ''}" data-action="toggle" data-id="${esc(i.id)}" aria-pressed="${i.done}">
+      <span class="circle" aria-hidden="true">${i.done ? svg(I.check, 14, 'stroke-width="3.2"') : ''}</span>
+      <span class="name">${esc(i.name)}</span><span class="qty">${esc(i.qty)}</span></button></li>`;
+  const group = (k, list_) => `<section class="card-box shop-group">
+      <h2 class="group-title"><span class="dot" style="background:${k === 'other' ? 'var(--p2)' : tint(k)}"></span>${esc(k === 'other' ? t('other') : title(k))}</h2>
+      <ul>${list_.map(itemRow).join('')}
+      ${k === 'other' ? `<li><label class="add-row">${svg(I.plus, 22)}<input id="shop-input" placeholder="${t('shopPh')}" aria-label="${t('shopLabel')}" enterkeyhint="done"></label></li>` : ''}</ul>
+    </section>`;
+  return `<header class="page-head">
+      <div><p class="muted">${t('shopSummary', open, items.length - open)}</p><h1>${t('shopTitle')}</h1></div>
+      ${items.some((i) => i.done) ? `<button class="btn small" data-action="clear-done">${t('clearDone')}</button>` : ''}
+    </header>
+    ${order.map((k) => group(k, groups.get(k))).join('')}
+    ${group('other', groups.get('other') || [])}`;
+}
+
+// ---------- settings ----------
+function settings() {
+  const cfg = S.syncConfig();
+  const state = { local: t('syncLocal'), idle: t('syncIdle'), running: t('syncRunning'), ok: t('syncOk', S.sync.at ? new Date(S.sync.at).toLocaleString('de-DE') : ''), error: t('syncError_' + (S.sync.error || 'server')), offline: t('syncOffline') }[S.sync.state];
+  return `<header class="page-head"><h1>${t('settingsTitle')}</h1></header>
+    <section class="card-box pad">
+      <h2>${t('syncTitle')}</h2>
+      <p class="status ${S.sync.state}"><span class="status-dot" aria-hidden="true"></span>${state}</p>
+      ${cfg ? `<p class="muted small">${t('syncTo', cfg.owner + '/' + cfg.repo)}</p>
+        <div class="row"><button class="btn primary" data-action="sync-now">${t('syncNow')}</button><button class="btn" data-action="sync-off">${t('syncOff')}</button></div>`
+      : `<p class="muted small">${t('syncHelp')}</p>
+        <form class="form tight" data-form="sync">
+          <div class="two"><label>${t('ghOwner')}<input name="owner" required autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+          <label>${t('ghRepo')}<input name="repo" required value="CrumbsData" autocapitalize="off" autocorrect="off" spellcheck="false"></label></div>
+          <label>${t('ghToken')}<input name="token" type="password" required autocomplete="off" spellcheck="false"><span class="hint">${t('ghTokenHint')}</span></label>
+          <button class="btn primary" type="submit">${t('syncConnect')}</button>
+        </form>`}
+    </section>
+    <section class="card-box pad">
+      <h2>${t('staplesTitle')}</h2>
+      <p class="muted small">${t('staplesText')}</p>
+      <textarea id="staples" rows="2" aria-label="${t('staplesTitle')}">${esc(S.staples().join(', '))}</textarea>
+    </section>
+    <section class="card-box pad">
+      <h2>${t('backupTitle')}</h2>
+      <p class="muted small">${t('backupText')}</p>
+      <div class="row"><button class="btn" data-action="export">${t('export')}</button>
+      <label class="btn">${t('import')}<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
+    </section>
+    <section class="card-box pad">
+      <h2>${t('aboutTitle')}</h2>
+      <p class="small">Crumbs ${VERSION} · © 2026 Moritz Poth</p>
+      <p class="muted small">${t('license')}</p>
+      <p class="small">${t('coffeeText')}</p>
+      <a class="btn" href="https://buymeacoffee.com/moritzpoth" target="_blank" rel="noopener noreferrer">${t('coffee')}</a>
+    </section>`;
+}
+
+// ---------- toast (floating note, never shifts content) ----------
+let toastTimer;
+function toast(msg, ms = 3000) {
+  let el = document.getElementById('toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.setAttribute('role', 'status');
+    document.body.append(el);
+  }
+  el.innerHTML = `<span>${esc(msg)}</span><button aria-label="${t('close')}" title="${t('close')}">${svg(I.x, 14)}</button>`;
+  el.className = 'show';
+  el.querySelector('button').onclick = () => (el.className = '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.className = ''), ms);
+}
+
+// ---------- events ----------
+function addToShopping(r, onlyMissing) {
+  const factor = (ui.servings[r.id] || r.servings || 2) / (r.servings || 2);
+  const pantry = S.pantry().map((p) => p.name);
+  const list_ = onlyMissing && pantry.length ? checkRecipe(r, pantry, S.staples()).missing : r.ingredients || [];
+  const already = new Set(S.shopping().filter((s) => s.recipeId === r.id && !s.done).map((s) => s.name.toLowerCase()));
+  const items = list_.filter((i) => !already.has(i.name.toLowerCase())).map((i) => ({ name: i.name, qty: formatIngredient(i, factor), recipeId: r.id }));
+  if (items.length) S.addShopping(items);
+  toast(items.length ? t('addedToList', items.length) : t('alreadyOnList'));
+}
+
+app.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const id = el.dataset.id;
+  const act = el.dataset.action;
+  if (act !== 'delete') ui.confirmDelete = null;
+  switch (act) {
+    case 'filter': ui.filter = el.dataset.key; render(); break;
+    case 'samples': SAMPLES().forEach((r) => S.saveRecipe(r)); toast(t('samplesLoaded')); break;
+    case 'servings': {
+      const r = S.recipe(id);
+      ui.servings[id] = Math.min(50, Math.max(1, (ui.servings[id] || r.servings || 2) + Number(el.dataset.delta)));
+      render();
+      break;
+    }
+    case 'to-shopping': addToShopping(S.recipe(id), true); break;
+    case 'soon-to-shopping': addToShopping(S.recipe(id), true); break;
+    case 'delete':
+      if (ui.confirmDelete === id) { ui.confirmDelete = null; S.deleteRecipe(id); location.hash = '#/'; toast(t('deleted')); } else { ui.confirmDelete = id; render(); }
+      break;
+    case 'pantry-remove': S.removePantry(id); break;
+    case 'pantry-clear': S.clearPantry(); break;
+    case 'toggle': S.toggleShopping(id); break;
+    case 'clear-done': S.clearDone(); break;
+    case 'sync-now': S.syncNow().then(() => S.sync.state === 'ok' && toast(t('synced'))); break;
+    case 'sync-off': S.setSyncConfig(null); toast(t('syncDisconnected')); break;
+    case 'export': exportBackup(); break;
+  }
+});
+
+app.addEventListener('input', (e) => {
+  if (e.target.id === 'search') {
+    ui.query = e.target.value;
+    document.getElementById('grid').innerHTML = cards();
+  }
+});
+
+app.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  if (e.target.id === 'pantry-input' && e.target.value.trim()) { S.addPantry(e.target.value); }
+  else if (e.target.id === 'shop-input' && e.target.value.trim()) { S.addShoppingText(e.target.value); }
+  else return;
+  e.preventDefault();
+});
+
+app.addEventListener('change', async (e) => {
+  if (e.target.id === 'staples') { S.setStaples(e.target.value); toast(t('saved')); }
+  if (e.target.id === 'import-file' && e.target.files[0]) {
+    try {
+      const added = S.importJson(await e.target.files[0].text());
+      toast(t('imported', added));
+    } catch {
+      toast(t('importFailed'), 8000);
+    }
+    e.target.value = '';
+  }
+});
+
+app.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const v = Object.fromEntries(new FormData(f));
+  if (f.dataset.form === 'recipe') {
+    const lines = (s) => String(s).split('\n').map((x) => x.trim()).filter(Boolean);
+    const id = S.saveRecipe({
+      ...(f.dataset.id ? { id: f.dataset.id } : {}),
+      title: v.title.trim() || t('untitled'),
+      time: v.time.trim(),
+      servings: Math.max(1, Number(v.servings) || 2),
+      tags: v.tags.split(',').map((x) => x.trim()).filter(Boolean),
+      sourceUrl: v.sourceUrl.trim(),
+      ingredients: lines(v.ingredients).map(parseIngredient).filter(Boolean),
+      steps: lines(v.steps).map((s) => s.replace(/^\d+[.)]\s*/, '')),
+      notes: v.notes.trim(),
+    });
+    delete ui.servings[id];
+    location.hash = '#/r/' + encodeURIComponent(id);
+    toast(t('saved'));
+  }
+  if (f.dataset.form === 'sync') {
+    S.setSyncConfig({ owner: v.owner.trim(), repo: v.repo.trim(), token: v.token.trim(), path: 'crumbs.json' });
+    await S.syncNow();
+    if (S.sync.state === 'ok') toast(t('synced'));
+    else if (S.sync.state === 'error') { const kind = S.sync.error; S.setSyncConfig(null); toast(t('syncError_' + kind), 8000); }
+  }
+});
+
+async function exportBackup() {
+  const name = `crumbs-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const file = new File([S.exportJson()], name, { type: 'application/json' });
+  // on iPhone the share sheet is the way into Files / iCloud Drive; on the Mac a normal download
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (err) { if (err.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast(t('exported'));
+}
+
+S.subscribe(render);
+addEventListener('hashchange', () => { ui.confirmDelete = null; render(); scrollTo(0, 0); });
+render();
+if (S.syncConfig()) S.syncNow();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');

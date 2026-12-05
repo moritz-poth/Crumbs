@@ -1,0 +1,175 @@
+// Pure logic without DOM: ingredient parsing, scaling, matching, merging. Tested in tests/core.test.mjs.
+
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+export const now = () => new Date().toISOString();
+
+export const emptyData = () => ({ version: 1, recipes: [], pantry: [], shopping: [], staples: { list: DEFAULT_STAPLES.slice(), updatedAt: '' } });
+export const DEFAULT_STAPLES = ['Salz', 'Pfeffer', 'Öl', 'Olivenöl', 'Wasser', 'Zucker'];
+
+const UNITS = ['g', 'gramm', 'kg', 'kilo', 'mg', 'ml', 'milliliter', 'l', 'liter', 'cl', 'dl', 'el', 'tl', 'msp', 'prise', 'prisen', 'bund', 'stück', 'stk', 'dose', 'dosen',
+  'packung', 'packungen', 'pck', 'pkg', 'becher', 'zehe', 'zehen', 'scheibe', 'scheiben', 'handvoll', 'tasse', 'tassen', 'glas',
+  'cup', 'cups', 'tbsp', 'tsp', 'oz', 'lb'];
+const FRACTIONS = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
+
+// "400 ml Kokosmilch" → { amount: 400, unit: 'ml', name: 'Kokosmilch' }; accepts "1/2", "1,5", "1½", "½", bullets.
+export function parseIngredient(line) {
+  let s = String(line).trim().replace(/^[-*•·]\s*/, '');
+  if (!s) return null;
+  let amount = null;
+  let m;
+  if ((m = s.match(/^(\d+)\s*\/\s*(\d+)\s*/))) {
+    amount = Number(m[1]) / Number(m[2]);
+  } else if ((m = s.match(/^(\d+(?:[.,]\d+)?)\s*([½¼¾⅓⅔⅛])?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*/))) {
+    amount = Number(m[1].replace(',', '.')) + (m[2] ? FRACTIONS[m[2]] : 0);
+  } else if ((m = s.match(/^([½¼¾⅓⅔⅛])\s*/))) {
+    amount = FRACTIONS[m[1]];
+  }
+  if (m) s = s.slice(m[0].length);
+  let unit = '';
+  const u = s.match(/^([A-Za-zÄÖÜäöüß]+)\.?(\s+|$)/);
+  if (amount !== null && u && UNITS.includes(u[1].toLowerCase())) {
+    unit = u[1];
+    s = s.slice(u[0].length);
+  }
+  const name = s.trim();
+  if (!name) return { amount: null, unit: '', name: String(line).trim() };
+  return { amount, unit, name };
+}
+
+export function formatAmount(n) {
+  if (n === null || n === undefined || Number.isNaN(n)) return '';
+  const whole = Math.floor(n + 1e-9);
+  const frac = n - whole;
+  const sym = [[0.125, '⅛'], [0.25, '¼'], [1 / 3, '⅓'], [0.5, '½'], [2 / 3, '⅔'], [0.75, '¾']].find(([v]) => Math.abs(frac - v) < 0.02);
+  if (frac < 0.02) return String(whole);
+  if (sym && n < 10) return (whole ? whole : '') + sym[1];
+  return (n < 10 ? n.toFixed(1) : String(Math.round(n))).replace('.', ',');
+}
+
+export const formatIngredient = (ing, factor = 1) =>
+  [ing.amount !== null && ing.amount !== undefined ? formatAmount(ing.amount * factor) : '', ing.unit || ''].filter(Boolean).join(' ');
+
+// --- matching "what can I cook" ---
+
+const SYNONYMS = {
+  lauchzwiebel: 'frühlingszwiebel', schalotte: 'zwiebel', hühnchen: 'hähnchen', huhn: 'hähnchen', hähnchenbrust: 'hähnchen',
+  paradeiser: 'tomate', erdapfel: 'kartoffel', schlagsahne: 'sahne', obers: 'sahne', topfen: 'quark', karfiol: 'blumenkohl',
+  porree: 'lauch', knoblauchzehe: 'knoblauch', paprikaschote: 'paprika', zucchino: 'zucchini', limone: 'limette',
+};
+
+const stem = (w) => (w.length > 4 ? w.replace(/(en|n|e|s)$/, '') : w);
+// look synonyms up by stem, so plural and singular both hit ("Lauchzwiebeln" → frühlingszwiebel)
+const SYN_STEM = Object.fromEntries(Object.entries(SYNONYMS).map(([k, v]) => [stem(k), stem(v)]));
+
+export function terms(name) {
+  return String(name).toLowerCase()
+    .replace(/\(.*?\)/g, ' ')
+    .replace(/[^a-zäöüß ]+/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 1 && !['frisch', 'frische', 'frischer', 'gehackt', 'gehackte', 'klein', 'kleine', 'große', 'groß', 'rot', 'rote', 'grün', 'grüne', 'oder', 'und', 'nach', 'geschmack', 'etwas'].includes(w))
+    .map((w) => SYN_STEM[stem(w)] || stem(w));
+}
+
+// Does a pantry entry ("Zwiebeln") cover an ingredient ("1 rote Zwiebel", "Frühlingszwiebeln")?
+// German compounds put the head noun last, so a long pantry stem may sit inside an ingredient word.
+export function covers(pantryName, ingredientName) {
+  const p = terms(pantryName);
+  const ing = terms(ingredientName);
+  if (!p.length || !ing.length) return false;
+  return p.every((pt) => ing.some((it) => it === pt || it.startsWith(pt) || (pt.length >= 4 && it.includes(pt))));
+}
+
+export function checkRecipe(recipe, pantryNames, staples) {
+  const have = [];
+  const missing = [];
+  for (const ing of recipe.ingredients || []) {
+    const ok = staples.some((s) => covers(s, ing.name)) || pantryNames.some((p) => covers(p, ing.name));
+    (ok ? have : missing).push(ing);
+  }
+  return { have, missing };
+}
+
+// Recipes sorted into "ready now" and "with a small purchase" (1–2 missing); a recipe needs at least one pantry hit.
+export function suggest(recipes, pantryNames, staples, maxMissing = 2) {
+  const now_ = [];
+  const soon = [];
+  if (!pantryNames.length) return { now: now_, soon };
+  for (const r of recipes) {
+    if (r.deleted || !(r.ingredients || []).length) continue;
+    const hits = (r.ingredients || []).filter((ing) => pantryNames.some((p) => covers(p, ing.name))).length;
+    if (!hits) continue;
+    const { missing } = checkRecipe(r, pantryNames, staples);
+    if (missing.length === 0) now_.push({ recipe: r, missing, hits });
+    else if (missing.length <= maxMissing) soon.push({ recipe: r, missing, hits });
+  }
+  const order = (a, b) => a.missing.length - b.missing.length || b.hits - a.hits || a.recipe.title.localeCompare(b.recipe.title, 'de');
+  return { now: now_.sort(order), soon: soon.sort(order) };
+}
+
+// --- sync: every list item carries id + updatedAt; deletions stay as tombstones so they win on other devices ---
+
+export function mergeLists(a = [], b = []) {
+  const byId = new Map();
+  for (const item of [...a, ...b]) {
+    const prev = byId.get(item.id);
+    if (!prev || (item.updatedAt || '') > (prev.updatedAt || '')) byId.set(item.id, item);
+  }
+  return [...byId.values()];
+}
+
+export function mergeData(local, remote) {
+  if (!remote) return local;
+  const l = { ...emptyData(), ...local };
+  const r = { ...emptyData(), ...remote };
+  return {
+    version: 1,
+    recipes: mergeLists(l.recipes, r.recipes),
+    pantry: mergeLists(l.pantry, r.pantry),
+    shopping: mergeLists(l.shopping, r.shopping),
+    staples: (l.staples.updatedAt || '') >= (r.staples.updatedAt || '') ? l.staples : r.staples,
+  };
+}
+
+// Accepts a Crumbs backup or a bare list of recipes (e.g. from the video analyzer); returns clean data or throws.
+export function normalizeImport(raw) {
+  const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  const data = Array.isArray(obj) ? { recipes: obj } : obj;
+  if (!data || typeof data !== 'object' || !Array.isArray(data.recipes || [])) throw new Error('format');
+  const stamp = now();
+  const clean = (list, fn) => (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object').map(fn);
+  return {
+    version: 1,
+    recipes: clean(data.recipes, (r) => ({
+      id: String(r.id || uid()),
+      title: String(r.title || 'Ohne Titel'),
+      time: String(r.time || ''),
+      servings: Number(r.servings) > 0 ? Number(r.servings) : 2,
+      tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
+      sourceUrl: String(r.sourceUrl || r.url || ''),
+      ingredients: (Array.isArray(r.ingredients) ? r.ingredients : []).map((i) => (typeof i === 'string' ? parseIngredient(i)
+        : i && typeof i === 'object' ? { amount: Number.isFinite(i.amount) ? i.amount : null, unit: String(i.unit || ''), name: String(i.name || '') } : null))
+        .filter((i) => i && i.name),
+      steps: (Array.isArray(r.steps) ? r.steps : []).map(String).filter(Boolean),
+      notes: String(r.notes || ''),
+      createdAt: String(r.createdAt || stamp),
+      updatedAt: String(r.updatedAt || stamp),
+      ...(r.deleted ? { deleted: true } : {}),
+    })),
+    pantry: clean(data.pantry, (p) => ({ id: String(p.id || uid()), name: String(p.name || ''), updatedAt: String(p.updatedAt || stamp), ...(p.deleted ? { deleted: true } : {}) })),
+    shopping: clean(data.shopping, (s) => ({
+      id: String(s.id || uid()), name: String(s.name || ''), qty: String(s.qty || ''), recipeId: s.recipeId ? String(s.recipeId) : null,
+      done: !!s.done, updatedAt: String(s.updatedAt || stamp), ...(s.deleted ? { deleted: true } : {}),
+    })),
+    staples: data.staples && Array.isArray(data.staples.list)
+      ? { list: data.staples.list.map(String), updatedAt: String(data.staples.updatedAt || stamp) }
+      : { list: DEFAULT_STAPLES.slice(), updatedAt: '' },
+  };
+}
+
+export function sourceLabel(url) {
+  if (!url) return '';
+  if (/instagram\.com/i.test(url)) return 'Instagram';
+  if (/youtu\.?be/i.test(url)) return 'YouTube';
+  if (/tiktok\.com/i.test(url)) return 'TikTok';
+  return 'Web';
+}

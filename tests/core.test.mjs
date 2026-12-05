@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseIngredient, formatAmount, covers, checkRecipe, suggest, mergeData, normalizeImport, sourceLabel } from '../js/core.js';
+import { de } from '../js/i18n.js';
+
+test('parseIngredient reads amounts, units and names', () => {
+  assert.deepEqual(parseIngredient('400 ml Kokosmilch'), { amount: 400, unit: 'ml', name: 'Kokosmilch' });
+  assert.deepEqual(parseIngredient('1/2 TL Salz'), { amount: 0.5, unit: 'TL', name: 'Salz' });
+  assert.deepEqual(parseIngredient('1,5 kg Kartoffeln'), { amount: 1.5, unit: 'kg', name: 'Kartoffeln' });
+  assert.deepEqual(parseIngredient('1½ EL. Butter'), { amount: 1.5, unit: 'EL', name: 'Butter' });
+  assert.deepEqual(parseIngredient('½ Spitzkohl'), { amount: 0.5, unit: '', name: 'Spitzkohl' });
+  assert.deepEqual(parseIngredient('- 2 Zwiebeln'), { amount: 2, unit: '', name: 'Zwiebeln' });
+  assert.deepEqual(parseIngredient('Salz nach Geschmack'), { amount: null, unit: '', name: 'Salz nach Geschmack' });
+  assert.deepEqual(parseIngredient('2-3 Knoblauchzehen'), { amount: 2, unit: '', name: 'Knoblauchzehen' });
+  assert.deepEqual(parseIngredient('2 Liter Hafermilch'), { amount: 2, unit: 'Liter', name: 'Hafermilch' });
+  assert.equal(parseIngredient('   '), null);
+});
+
+test('formatAmount prints friendly numbers', () => {
+  assert.equal(formatAmount(400), '400');
+  assert.equal(formatAmount(0.5), '½');
+  assert.equal(formatAmount(1.5), '1½');
+  assert.equal(formatAmount(2.4), '2,4');
+  assert.equal(formatAmount(37.5), '38');
+  assert.equal(formatAmount(null), '');
+});
+
+test('covers matches German plurals, compounds and synonyms', () => {
+  assert.ok(covers('Zwiebeln', '1 rote Zwiebel'));
+  assert.ok(covers('Zwiebel', 'Frühlingszwiebeln'));
+  assert.ok(covers('Hähnchen', 'Hähnchenschenkel'));
+  assert.ok(covers('Huhn', 'Hähnchenbrust'));
+  assert.ok(covers('Tomaten', 'Tomate'));
+  assert.ok(covers('Eier', 'Eier'));
+  assert.ok(!covers('Ei', 'Reis'));
+  assert.ok(!covers('Reis', 'Eier'));
+  assert.ok(covers('Lauchzwiebeln', 'Frühlingszwiebel'));
+});
+
+const curry = { id: 'c', title: 'Rotes Curry', ingredients: ['600 g Hähnchenschenkel', '½ Spitzkohl', '400 ml Kokosmilch', '2 EL Rote Currypaste', '1 TL Salz'].map(parseIngredient) };
+const rice = { id: 'r', title: 'Gebratener Reis', ingredients: ['250 g Reis', '2 Eier', '1 Zwiebel', '2 EL Öl'].map(parseIngredient) };
+const cake = { id: 'k', title: 'Kuchen', ingredients: ['200 g Mehl', '3 Eier', '100 g Butter', '1 Prise Salz', '50 g Mandeln', '1 Zitrone'].map(parseIngredient) };
+
+test('checkRecipe separates have and missing, staples count as present', () => {
+  const { have, missing } = checkRecipe(curry, ['Hähnchen', 'Spitzkohl'], ['Salz']);
+  assert.deepEqual(missing.map((i) => i.name), ['Kokosmilch', 'Rote Currypaste']);
+  assert.equal(have.length, 3);
+});
+
+test('suggest sorts ready recipes and small-purchase recipes', () => {
+  const s = suggest([curry, rice, cake, { ...rice, id: 'x', deleted: true }], ['Hähnchen', 'Spitzkohl', 'Reis', 'Eier', 'Zwiebeln'], ['Salz', 'Öl']);
+  assert.deepEqual(s.now.map((x) => x.recipe.id), ['r']);
+  assert.deepEqual(s.soon.map((x) => x.recipe.id), ['c']);
+  assert.deepEqual(suggest([curry], [], ['Salz']), { now: [], soon: [] });
+});
+
+test('mergeData keeps the newer item and keeps deletions', () => {
+  const local = { recipes: [{ id: 'a', title: 'A neu', updatedAt: '2026-12-05T10:00:00Z' }, { id: 'b', title: 'B', updatedAt: '2026-12-05T09:00:00Z', deleted: true }], pantry: [], shopping: [] };
+  const remote = { recipes: [{ id: 'a', title: 'A alt', updatedAt: '2026-12-05T08:00:00Z' }, { id: 'b', title: 'B', updatedAt: '2026-12-05T08:00:00Z' }, { id: 'c', title: 'C', updatedAt: '2026-12-05T08:00:00Z' }], pantry: [], shopping: [] };
+  const m = mergeData(local, remote);
+  const byId = Object.fromEntries(m.recipes.map((r) => [r.id, r]));
+  assert.equal(byId.a.title, 'A neu');
+  assert.equal(byId.b.deleted, true);
+  assert.ok(byId.c);
+});
+
+test('normalizeImport accepts backups and bare recipe lists, rejects junk', () => {
+  const d = normalizeImport(JSON.stringify([{ title: 'Dal', ingredients: ['250 g rote Linsen'], steps: ['Kochen'] }]));
+  assert.equal(d.recipes[0].ingredients[0].name, 'rote Linsen');
+  assert.equal(d.recipes[0].servings, 2);
+  assert.throws(() => normalizeImport('{"recipes": 5}'));
+  assert.throws(() => normalizeImport('kein json'));
+  const evil = normalizeImport({ recipes: [{ title: '<img src=x onerror=alert(1)>', ingredients: [{ name: 'x', amount: 'NaN' }] }] });
+  assert.equal(evil.recipes[0].ingredients[0].amount, null);
+});
+
+test('sourceLabel names the platform', () => {
+  assert.equal(sourceLabel('https://www.instagram.com/reel/abc'), 'Instagram');
+  assert.equal(sourceLabel('https://youtu.be/x'), 'YouTube');
+  assert.equal(sourceLabel(''), '');
+});
+
+test('every German string key is a non-empty string', () => {
+  for (const [k, v] of Object.entries(de)) assert.ok(typeof v === 'string' || typeof v === 'function', k);
+});
+
+import { readFileSync } from 'node:fs';
+test('every t() key used in the app exists in German', () => {
+  const src = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  const keys = [...src.matchAll(/\bt\('([A-Za-z_]+)'/g)].map((m) => m[1]);
+  const dynamic = ['syncError_auth', 'syncError_notfound', 'syncError_conflict', 'syncError_network', 'syncError_server'];
+  for (const k of [...keys.filter((k) => !k.endsWith('_')), ...dynamic]) assert.ok(k in de, `missing text: ${k}`);
+});

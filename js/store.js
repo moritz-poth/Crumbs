@@ -1,0 +1,182 @@
+// App state: kept in localStorage (works offline), mirrored to GitHub when sync is set up.
+import { emptyData, mergeData, normalizeImport, now, uid, parseIngredient } from './core.js';
+import { pull, push, SyncError } from './github.js';
+
+const DATA_KEY = 'crumbs.data';
+const SYNC_KEY = 'crumbs.github';
+
+let data = load();
+let sha = localStorage.getItem('crumbs.sha') || null;
+const listeners = new Set();
+export const sync = { state: 'local', error: '', at: localStorage.getItem('crumbs.syncedAt') || '' };
+
+function load() {
+  try {
+    const raw = localStorage.getItem(DATA_KEY);
+    return raw ? normalizeImport(raw) : emptyData();
+  } catch {
+    return emptyData();
+  }
+}
+
+function save() {
+  localStorage.setItem(DATA_KEY, JSON.stringify(data));
+  listeners.forEach((fn) => fn());
+  scheduleSync();
+}
+
+export const subscribe = (fn) => listeners.add(fn);
+export const get = () => data;
+const live = (list) => list.filter((x) => !x.deleted);
+
+// --- recipes ---
+export const recipes = () => live(data.recipes).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+export const recipe = (id) => live(data.recipes).find((r) => r.id === id);
+
+export function saveRecipe(fields) {
+  const stamp = now();
+  const existing = data.recipes.find((r) => r.id === fields.id);
+  const r = { ...(existing || { id: uid(), createdAt: stamp }), ...fields, updatedAt: stamp };
+  data.recipes = existing ? data.recipes.map((x) => (x.id === r.id ? r : x)) : [...data.recipes, r];
+  save();
+  return r.id;
+}
+
+export function deleteRecipe(id) {
+  data.recipes = data.recipes.map((r) => (r.id === id ? { id, deleted: true, updatedAt: now() } : r));
+  save();
+}
+
+// --- pantry ("what I have") ---
+export const pantry = () => live(data.pantry);
+
+export function addPantry(text) {
+  const names = String(text).split(/[,;\n]/).map((s) => s.trim()).filter(Boolean);
+  const have = new Set(pantry().map((p) => p.name.toLowerCase()));
+  const fresh = names.filter((n) => !have.has(n.toLowerCase())).map((name) => ({ id: uid(), name, updatedAt: now() }));
+  if (!fresh.length) return;
+  data.pantry = [...data.pantry, ...fresh];
+  save();
+}
+
+export function removePantry(id) {
+  data.pantry = data.pantry.map((p) => (p.id === id ? { id, deleted: true, updatedAt: now() } : p));
+  save();
+}
+
+export function clearPantry() {
+  const stamp = now();
+  data.pantry = data.pantry.map((p) => (p.deleted ? p : { id: p.id, deleted: true, updatedAt: stamp }));
+  save();
+}
+
+export const staples = () => data.staples.list;
+export function setStaples(text) {
+  data.staples = { list: String(text).split(/[,;\n]/).map((s) => s.trim()).filter(Boolean), updatedAt: now() };
+  save();
+}
+
+// --- shopping list ---
+export const shopping = () => live(data.shopping);
+
+export function addShopping(items) {
+  const stamp = now();
+  data.shopping = [...data.shopping, ...items.map((i) => ({ id: uid(), name: i.name, qty: i.qty || '', recipeId: i.recipeId || null, done: false, updatedAt: stamp }))];
+  save();
+}
+
+export function addShoppingText(text) {
+  const p = parseIngredient(text);
+  if (!p) return;
+  addShopping([{ name: p.name, qty: [p.amount ?? '', p.unit].filter((x) => x !== '').join(' ') }]);
+}
+
+export function toggleShopping(id) {
+  data.shopping = data.shopping.map((s) => (s.id === id ? { ...s, done: !s.done, updatedAt: now() } : s));
+  save();
+}
+
+export function clearDone() {
+  const stamp = now();
+  data.shopping = data.shopping.map((s) => (s.done && !s.deleted ? { id: s.id, deleted: true, updatedAt: stamp } : s));
+  save();
+}
+
+// --- backup ---
+export const exportJson = () => JSON.stringify({ ...data, exportedAt: now(), app: 'Crumbs' }, null, 1);
+
+export function importJson(text) {
+  const incoming = normalizeImport(text); // throws on bad input, nothing changes then
+  const before = live(data.recipes).length;
+  data = mergeData(data, incoming);
+  save();
+  return live(data.recipes).length - before;
+}
+
+// --- GitHub sync ---
+export const syncConfig = () => {
+  try {
+    return JSON.parse(localStorage.getItem(SYNC_KEY)) || null;
+  } catch {
+    return null;
+  }
+};
+
+export function setSyncConfig(cfg) {
+  if (cfg) localStorage.setItem(SYNC_KEY, JSON.stringify(cfg));
+  else localStorage.removeItem(SYNC_KEY);
+  sha = null;
+  localStorage.removeItem('crumbs.sha');
+  sync.state = cfg ? 'idle' : 'local';
+  sync.error = '';
+  listeners.forEach((fn) => fn());
+}
+
+let timer = null;
+function scheduleSync() {
+  if (!syncConfig()) return;
+  clearTimeout(timer);
+  timer = setTimeout(syncNow, 1500);
+}
+
+let running = null;
+export function syncNow() {
+  if (running) return running;
+  running = doSync().finally(() => (running = null));
+  return running;
+}
+
+async function doSync(retry = true) {
+  const cfg = syncConfig();
+  if (!cfg) return;
+  if (!navigator.onLine) {
+    sync.state = 'offline';
+    listeners.forEach((fn) => fn());
+    return;
+  }
+  sync.state = 'running';
+  listeners.forEach((fn) => fn());
+  try {
+    const remote = await pull(cfg);
+    const merged = mergeData(data, remote.data);
+    const changed = JSON.stringify(merged) !== JSON.stringify(remote.data);
+    sha = changed ? await push(cfg, merged, remote.sha) : remote.sha;
+    // edits made while the request was running are newer than `merged`: keep them and sync again
+    data = mergeData(data, merged);
+    if (JSON.stringify(data) !== JSON.stringify(merged)) scheduleSync();
+    localStorage.setItem(DATA_KEY, JSON.stringify(data));
+    localStorage.setItem('crumbs.sha', sha || '');
+    sync.state = 'ok';
+    sync.error = '';
+    sync.at = now();
+    localStorage.setItem('crumbs.syncedAt', sync.at);
+  } catch (e) {
+    if (e instanceof SyncError && e.kind === 'conflict' && retry) return doSync(false); // someone else saved meanwhile: merge again
+    sync.state = 'error';
+    sync.error = e instanceof SyncError ? e.kind : 'server';
+  }
+  listeners.forEach((fn) => fn());
+}
+
+addEventListener('online', () => syncConfig() && syncNow());
+addEventListener('visibilitychange', () => document.visibilityState === 'visible' && syncConfig() && syncNow());
