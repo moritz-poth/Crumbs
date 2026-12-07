@@ -4,7 +4,7 @@ import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, pa
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.8.5';
+export const VERSION = '0.8.6';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/' };
 

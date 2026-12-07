@@ -125,7 +125,8 @@ h2 { margin: 22px 0 10px; font-size: 20px; font-weight: 700; }
 .recipe { margin: calc(-28px - env(safe-area-inset-top, 0px)) -20px 0; }
 .hero { height: 280px; display: flex; align-items: center; justify-content: center; position: relative; }
 .hero .bowl { width: 170px; }
-.float-btn { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 20px); height: 44px; min-width: 44px; padding: 0 14px; border-radius: 22px; background: rgba(251, 247, 244, .94); color: var(--text); display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; font-size: 14px; font-weight: 700; }
+/* below the band where iOS blurs under the status bar */
+.float-btn { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 34px); height: 44px; min-width: 44px; padding: 0 14px; border-radius: 22px; background: rgba(251, 247, 244, .94); color: var(--text); display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; font-size: 14px; font-weight: 700; }
 .float-btn.left { left: 16px; padding: 0; }
 .float-btn.right { right: 16px; }
 .sheet { margin-top: -28px; position: relative; background: var(--ground); border-radius: 28px 28px 0 0; padding: 24px 20px 0; }
@@ -247,7 +248,7 @@ img.photo.loaded { opacity: 1; }
 .book.new { background: transparent; border: 2px dashed var(--ring); box-shadow: none; color: var(--muted); flex-direction: column; align-items: flex-start; justify-content: space-between; }
 .book-title { font-size: 16px; font-weight: 700; line-height: 1.2; hyphens: auto; overflow-wrap: anywhere; }
 .book-meta { font-size: 13px; color: var(--muted); }
-.book-head { position: relative; margin: calc(-28px - env(safe-area-inset-top, 0px)) -20px 0; padding: calc(env(safe-area-inset-top, 0px) + 84px) 20px 22px; border-radius: 0 0 28px 28px; }
+.book-head { position: relative; margin: calc(-28px - env(safe-area-inset-top, 0px)) -20px 0; padding: calc(env(safe-area-inset-top, 0px) + 98px) 20px 22px; border-radius: 0 0 28px 28px; }
 .book-head h1 { font-size: 32px; }
 .book-head p { margin: 4px 0 0; font-size: 14px; opacity: .85; }
 .book-head .float-btn { color: var(--text); }
