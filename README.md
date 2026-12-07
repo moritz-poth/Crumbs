@@ -8,6 +8,7 @@ Crumbs is a web app (PWA): open it in Safari and add it to the Home Screen (iPho
 
 ## Features
 - Recipe collection with search, tags and a filter for recipes from Instagram/YouTube
+- **Kochbücher** (cookbooks) with their own categories; a recipe can sit in several books
 - Recipe view with servings scaling; with your pantry filled in it marks what is missing
 - **Was koche ich?** – list what you have; Crumbs suggests recipes that work now or need one or two extra items
 - **Einkauf** – shopping list grouped by recipe plus your own items, tick off with a tap

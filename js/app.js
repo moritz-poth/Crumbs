@@ -1,11 +1,11 @@
 import * as S from './store.js';
 import { t } from './i18n.js';
-import { checkRecipe, suggest, formatIngredient, parseIngredient, sourceLabel } from './core.js';
+import { checkRecipe, suggest, formatIngredient, parseIngredient, sourceLabel, recipesIn, BOOK_COLORS } from './core.js';
 import { SAMPLES } from './sample.js';
 
-export const VERSION = '0.3.1';
+export const VERSION = '0.4.0';
 const app = document.getElementById('app');
-const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null };
+const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, pickQuery: '' };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tint = (id) => ([...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % 2 ? 'var(--p2)' : 'var(--p1)');
@@ -34,16 +34,16 @@ const BOWL = '<svg class="bowl" viewBox="0 0 120 80" aria-hidden="true"><path d=
 // ---------- routing ----------
 function route() {
   const h = location.hash.replace(/^#\/?/, '');
-  const [view, id] = h.split('/');
-  return { view: view || 'list', id: id ? decodeURIComponent(id) : null };
+  const [view, id, extra] = h.split('/');
+  return { view: view || 'list', id: id ? decodeURIComponent(id) : null, extra: extra ? decodeURIComponent(extra) : null };
 }
 
 function render() {
   const focused = document.activeElement && document.activeElement.id;
   const r = route();
-  const views = { list, r: detail, edit, new: edit, kochen: cook, einkauf: shop, einstellungen: settings };
-  const tab = { list: 'list', r: 'list', edit: 'list', new: 'list', kochen: 'kochen', einkauf: 'einkauf', einstellungen: 'einstellungen' }[r.view] || 'list';
-  app.innerHTML = nav(tab) + `<main class="main" id="main">${(views[r.view] || list)(r.id)}</main>`;
+  const views = { list, r: detail, edit, new: edit, b: bookView, bnew: bookForm, bedit: bookForm, pick, place, kochen: cook, einkauf: shop, einstellungen: settings };
+  const tab = { kochen: 'kochen', einkauf: 'einkauf', einstellungen: 'einstellungen' }[r.view] || 'list';
+  app.innerHTML = nav(tab) + `<main class="main" id="main">${(views[r.view] || list)(r.id, r.extra)}</main>`;
   if (focused) document.getElementById(focused)?.focus();
   hydratePhotos();
 }
@@ -101,8 +101,7 @@ function filtered() {
   });
 }
 
-function cards() {
-  const list_ = filtered();
+function cards(list_ = filtered()) {
   if (!list_.length) return `<p class="muted empty-line">${t('noMatch')}</p>`;
   return list_.map((r) => {
     const src = sourceLabel(r.sourceUrl);
@@ -135,8 +134,116 @@ function list() {
   const chip = (key, label) => `<button class="chip${ui.filter === key ? ' on' : ''}" data-action="filter" data-key="${esc(key)}" aria-pressed="${ui.filter === key}">${esc(label)}</button>`;
   return header + `
     <label class="search">${svg(I.search, 18)}<input id="search" type="search" placeholder="${t('searchPlaceholder')}" aria-label="${t('searchLabel')}" value="${esc(ui.query)}"></label>
+    ${booksRow(all)}
+    <h2 class="all-title">${t('allRecipes')}</h2>
     <div class="chips">${chip('all', t('filterAll'))}${chip('video', t('filterVideo'))}${tags.map((g) => chip('tag:' + g, g)).join('')}</div>
     <div class="grid" id="grid">${cards()}</div>`;
+}
+
+
+// ---------- cookbooks ----------
+const BOOK_COLOR = { grape: ['#4A4E69', '#FFFFFF'], indigo: ['#22223B', '#FFFFFF'], almond: ['#C9ADA7', '#22223B'], lilac: ['#9A8C98', '#22223B'], rose: ['#E6D5CF', '#22223B'], mist: ['#DDD3DA', '#22223B'] };
+const bookStyle = (b) => { const [bg, fg] = BOOK_COLOR[b.color] || BOOK_COLOR.grape; return `background:${bg};color:${fg}`; };
+const placeLabel = (b, cat) => { const c = b.categories.find((x) => x.id === cat); return esc(b.title) + (c ? ` › ${esc(c.title)}` : ''); };
+
+function booksRow(all) {
+  const list_ = S.books();
+  return `<section class="books">
+      <div class="section-row"><h2>${t('booksTitle')}</h2><a class="link-more" href="#/bnew">${svg(I.plus, 16)}${t('newBook')}</a></div>
+      <div class="book-row">
+        ${list_.map((b) => `<a class="book-card" href="#/b/${encodeURIComponent(b.id)}">
+          <span class="book" style="${bookStyle(b)}"><span class="book-title">${esc(b.title)}</span></span>
+          <span class="book-meta">${t('recipeCount', recipesIn(all, b).length)}</span></a>`).join('')}
+        ${list_.length ? '' : `<a class="book-card" href="#/bnew"><span class="book new">${svg(I.plus, 26)}<span class="book-title">${t('newBook')}</span></span><span class="book-meta">${t('booksHint')}</span></a>`}
+      </div>
+    </section>`;
+}
+
+function bookView(id) {
+  const b = S.book(id);
+  if (!b) return notFound();
+  const all = S.recipes();
+  const cat = ui.bookCat[id];
+  const loose = recipesIn(all, b, '').length;
+  const shown = recipesIn(all, b, cat);
+  const chip = (key, label, n) => `<button class="chip${cat === key ? ' on' : ''}" data-action="book-cat" data-id="${esc(id)}" data-key="${key === undefined ? '*' : esc(key)}" aria-pressed="${cat === key}">${esc(label)} <span class="chip-n">${n}</span></button>`;
+  return `<header class="book-head" style="${bookStyle(b)}">
+      <a class="float-btn left" href="#/" aria-label="${t('back')}" title="${t('back')}">${svg(I.back)}</a>
+      <a class="float-btn right" href="#/bedit/${encodeURIComponent(id)}">${t('edit')}</a>
+      <h1>${esc(b.title)}</h1>
+      <p>${t('recipeCount', recipesIn(all, b).length)}</p>
+    </header>
+    <div class="chips">${chip(undefined, t('filterAll'), recipesIn(all, b).length)}${b.categories.map((c) => chip(c.id, c.title, recipesIn(all, b, c.id).length)).join('')}${loose && b.categories.length ? chip('', t('noCategory'), loose) : ''}</div>
+    <div class="row book-actions"><a class="btn small" href="#/pick/${encodeURIComponent(id)}/${encodeURIComponent(cat === undefined ? '_' : cat || '_')}">${svg(I.check, 16)}${t('pickRecipes')}</a></div>
+    ${shown.length ? `<div class="grid">${cards(shown)}</div>` : `<p class="muted">${t('bookEmpty')}</p>`}`;
+}
+
+function bookForm(id) {
+  const b = id ? S.book(id) : null;
+  if (id && !b) return notFound();
+  const v = b || { title: '', color: 'grape', categories: [] };
+  const confirm = ui.confirmDelete === 'book:' + id;
+  return `<form class="form" data-form="book" data-id="${esc(id || '')}">
+    <header class="page-head"><h1>${b ? t('editBook') : t('newBook')}</h1></header>
+    <label>${t('fTitle')}<input name="title" required value="${esc(v.title)}" placeholder="${t('bookTitlePh')}"></label>
+    <fieldset class="colors"><legend class="form-label">${t('bookColor')}</legend>
+      ${BOOK_COLORS.map((c) => `<label class="swatch" style="background:${BOOK_COLOR[c][0]}" title="${t('color_' + c)}"><input type="radio" name="color" value="${c}"${v.color === c ? ' checked' : ''} aria-label="${t('color_' + c)}"><span aria-hidden="true">${svg(I.check, 16)}</span></label>`).join('')}
+    </fieldset>
+    <div class="form-cats"><span class="form-label">${t('categories')}</span>
+      <p class="hint">${t('categoriesHint')}</p>
+      <ul id="cat-list">${v.categories.map((c) => catRow(c.id, c.title)).join('')}</ul>
+      <button type="button" class="btn small" data-action="cat-add">${svg(I.plus, 16)}${t('addCategory')}</button>
+    </div>
+    <div class="row actions">
+      <button class="btn primary" type="submit">${t('save')}</button>
+      <a class="btn" href="${b ? '#/b/' + encodeURIComponent(id) : '#/'}">${t('cancel')}</a>
+      ${b ? `<button type="button" class="btn${confirm ? ' danger' : ''}" data-action="delete-book" data-id="${esc(id)}">${confirm ? t('confirmDeleteBook') : t('deleteBook')}</button>` : ''}
+    </div>
+  </form>`;
+}
+
+const catRow = (id, title) => `<li class="cat-row"><input data-cat-id="${esc(id)}" value="${esc(title)}" placeholder="${t('categoryPh')}" aria-label="${t('categories')}"><button type="button" class="icon-btn" data-action="cat-remove" aria-label="${t('remove')}" title="${t('remove')}">${svg(I.trash, 16)}</button></li>`;
+
+// tick recipes for one book (category key '_' = without category)
+function pick(bookId, catKey) {
+  const b = S.book(bookId);
+  if (!b) return notFound();
+  const cat = catKey === '_' || !catKey ? '' : catKey;
+  return `<header class="page-head">
+      <div><p class="muted">${t('pickFor')}</p><h1>${placeLabel(b, cat)}</h1></div>
+      <a class="btn primary small" href="#/b/${encodeURIComponent(bookId)}">${t('done')}</a>
+    </header>
+    <label class="search">${svg(I.search, 18)}<input id="pick-search" type="search" placeholder="${t('searchPlaceholder')}" aria-label="${t('searchLabel')}" value="${esc(ui.pickQuery)}"></label>
+    <div class="row pick-tools"><button class="link-btn" data-action="pick-all" data-book="${esc(bookId)}" data-cat="${esc(cat)}">${t('selectAll')}</button><button class="link-btn" data-action="pick-none" data-book="${esc(bookId)}" data-cat="${esc(cat)}">${t('selectNone')}</button></div>
+    <ul class="check-list card-box" id="pick-list">${pickRows(bookId, cat)}</ul>`;
+}
+
+function pickRows(bookId, cat) {
+  const q = ui.pickQuery.trim().toLowerCase();
+  return S.recipes().filter((r) => !q || r.title.toLowerCase().includes(q)).map((r) => {
+    const on = (r.places || []).some((p) => p.book === bookId && p.cat === cat);
+    return `<li><label class="check-line"><input type="checkbox" data-place-recipe="${esc(r.id)}" data-place-book="${esc(bookId)}" data-place-cat="${esc(cat)}"${on ? ' checked' : ''}>
+      <span class="sug-thumb small" style="background:${tint(r.id)}">${photo(r)}</span><span>${esc(r.title)}</span></label></li>`;
+  }).join('') || `<li class="muted pad">${t('noMatch')}</li>`;
+}
+
+// tick books/categories for one recipe
+function place(recipeId) {
+  const r = S.recipe(recipeId);
+  if (!r) return notFound();
+  const has = (b, cat) => (r.places || []).some((p) => p.book === b && p.cat === cat);
+  const box = (b, cat, label) => `<label class="check-line"><input type="checkbox" data-place-recipe="${esc(recipeId)}" data-place-book="${esc(b)}" data-place-cat="${esc(cat)}"${has(b, cat) ? ' checked' : ''}><span>${label}</span></label>`;
+  const list_ = S.books();
+  return `<header class="page-head">
+      <div><p class="muted">${esc(r.title)}</p><h1>${t('placeTitle')}</h1></div>
+      <a class="btn primary small" href="#/r/${encodeURIComponent(recipeId)}">${t('done')}</a>
+    </header>
+    ${list_.length ? list_.map((b) => `<section class="card-box place-book">
+        <h2><span class="dot" style="${bookStyle(b)}"></span>${esc(b.title)}</h2>
+        <ul class="check-list">${b.categories.map((c) => `<li>${box(b.id, c.id, esc(c.title))}</li>`).join('')}
+        <li>${box(b.id, '', b.categories.length ? t('noCategory') : t('inThisBook'))}</li></ul>
+      </section>`).join('') : `<p class="muted">${t('noBooks')}</p>`}
+    <a class="btn" href="#/bnew">${svg(I.plus, 16)}${t('newBook')}</a>`;
 }
 
 // ---------- recipe ----------
@@ -161,6 +268,8 @@ function detail(id) {
     <div class="sheet">
       <h1>${esc(r.title)}</h1>
       <div class="chips static">${r.time ? `<span class="chip on-p1">${svg(I.clock, 14)}${esc(r.time)}</span>` : ''}${(r.tags || []).map((g) => `<span class="chip on-p2">${esc(g)}</span>`).join('')}</div>
+      <div class="places">${(r.places || []).map((p) => { const b = S.book(p.book); return b ? `<a class="place-chip" href="#/b/${encodeURIComponent(b.id)}"><span class="dot" style="${bookStyle(b)}"></span>${placeLabel(b, p.cat)}</a>` : ''; }).join('')}
+        <a class="place-chip add" href="#/place/${encodeURIComponent(id)}">${svg(I.book, 14)}${t('toBook')}</a></div>
       <div class="section-head">
         <h2>${t('ingredients')}</h2>
         <div class="stepper" role="group" aria-label="${t('servings')}">
@@ -363,7 +472,7 @@ app.addEventListener('click', (e) => {
   if (!el) return;
   const id = el.dataset.id;
   const act = el.dataset.action;
-  if (act !== 'delete') ui.confirmDelete = null;
+  if (act !== 'delete' && act !== 'delete-book') ui.confirmDelete = null;
   switch (act) {
     case 'filter': ui.filter = el.dataset.key; render(); break;
     case 'samples': SAMPLES().forEach((r) => S.saveRecipe(r)); toast(t('samplesLoaded')); break;
@@ -387,10 +496,29 @@ app.addEventListener('click', (e) => {
     case 'export': exportBackup(); break;
     case 'photo-remove': S.removePhoto(id); toast(t('photoRemoved')); break;
     case 'form-photo-remove': ui.pendingPhoto = 'remove'; redrawPhotoField(); break;
+    case 'book-cat': ui.bookCat[id] = el.dataset.key === '*' ? undefined : el.dataset.key; render(); break;
+    case 'cat-add': {
+      document.getElementById('cat-list').insertAdjacentHTML('beforeend', catRow('', ''));
+      document.querySelector('#cat-list li:last-child input').focus();
+      break;
+    }
+    case 'cat-remove': el.closest('li').remove(); break;
+    case 'delete-book':
+      if (ui.confirmDelete === 'book:' + id) { ui.confirmDelete = null; S.deleteBook(id); location.hash = '#/'; toast(t('bookDeleted')); } else { ui.confirmDelete = 'book:' + id; render(); }
+      break;
+    case 'pick-all': case 'pick-none':
+      for (const box of app.querySelectorAll('#pick-list input[data-place-recipe]')) if (box.checked !== (act === 'pick-all')) S.togglePlace(box.dataset.placeRecipe, el.dataset.book, el.dataset.cat);
+      break;
   }
 });
 
 app.addEventListener('input', (e) => {
+  if (e.target.id === 'pick-search') {
+    ui.pickQuery = e.target.value;
+    const r = route();
+    document.getElementById('pick-list').innerHTML = pickRows(r.id, r.extra === '_' || !r.extra ? '' : r.extra);
+    hydratePhotos();
+  }
   if (e.target.id === 'search') {
     ui.query = e.target.value;
     document.getElementById('grid').innerHTML = cards();
@@ -406,6 +534,7 @@ app.addEventListener('keydown', (e) => {
 });
 
 app.addEventListener('change', async (e) => {
+  if (e.target.dataset.placeRecipe) { S.togglePlace(e.target.dataset.placeRecipe, e.target.dataset.placeBook, e.target.dataset.placeCat); return; }
   if (e.target.id === 'staples') { S.setStaples(e.target.value); toast(t('saved')); }
   if (e.target.id === 'form-photo' && e.target.files[0]) {
     try {
@@ -470,6 +599,12 @@ app.addEventListener('submit', async (e) => {
       try { await S.setPhoto(id, pending); toast(t('saved')); } catch { toast(t('photoFailed'), 8000); }
     } else toast(t('saved'));
   }
+  if (f.dataset.form === 'book') {
+    const categories = [...f.querySelectorAll('[data-cat-id]')].map((i) => ({ id: i.dataset.catId || Math.random().toString(36).slice(2, 10), title: i.value.trim() })).filter((c) => c.title);
+    const id = S.saveBook({ ...(f.dataset.id ? { id: f.dataset.id } : {}), title: v.title.trim() || t('untitledBook'), color: v.color || 'grape', categories });
+    location.hash = '#/b/' + encodeURIComponent(id);
+    toast(t('saved'));
+  }
   if (f.dataset.form === 'sync') {
     S.setSyncConfig({ owner: v.owner.trim(), repo: v.repo.trim(), token: v.token.trim(), path: 'crumbs.json' });
     await S.syncNow();
@@ -506,12 +641,14 @@ async function exportBackup() {
 }
 
 S.subscribe(() => {
-  if (app.querySelector('form[data-form=recipe]')) return; // a sync while typing would otherwise reset the form
+  if (app.querySelector('form[data-form=recipe], form[data-form=book]')) return; // a sync while typing would otherwise reset the form
+  if (app.querySelector('#pick-list, .place-book')) return; // tick lists: the checkbox already shows the change, a redraw would steal fast clicks
   render();
 });
 addEventListener('hashchange', () => {
   ui.confirmDelete = null;
   if (!/^#\/(new|edit)/.test(location.hash)) ui.pendingPhoto = null;
+  if (!location.hash.startsWith('#/pick')) ui.pickQuery = '';
   render();
   scrollTo(0, 0);
 });

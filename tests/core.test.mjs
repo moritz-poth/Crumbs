@@ -110,3 +110,26 @@ test('normalizeImport takes analyzer ingredients with groups and only safe photo
   assert.equal(d.recipes[1].photo, undefined);
   assert.equal(d.recipes[2].photo, undefined);
 });
+
+import { recipesIn, togglePlace } from '../js/core.js';
+test('books: normalize, categories, places and merge', () => {
+  const d = normalizeImport({
+    books: [{ id: 'g', title: 'Gesund', color: 'red', categories: [{ id: 's', title: 'Suppen' }, { id: 'x', title: '' }] }],
+    recipes: [
+      { id: 'a', title: 'Tom Yum', places: [{ book: 'g', cat: 's' }, { book: 't' }, { cat: 'nobook' }] },
+      { id: 'b', title: 'Müsli', places: [{ book: 'g', cat: 'gone' }] },
+      { id: 'c', title: 'Pizza' },
+    ],
+  });
+  const g = d.books[0];
+  assert.equal(g.color, 'grape');
+  assert.deepEqual(g.categories, [{ id: 's', title: 'Suppen' }]);
+  assert.deepEqual(d.recipes[0].places, [{ book: 'g', cat: 's' }, { book: 't', cat: '' }]);
+  assert.deepEqual(recipesIn(d.recipes, g).map((r) => r.id), ['a', 'b']);
+  assert.deepEqual(recipesIn(d.recipes, g, 's').map((r) => r.id), ['a']);
+  assert.deepEqual(recipesIn(d.recipes, g, '').map((r) => r.id), ['b']); // category was deleted → shows as uncategorized
+  assert.deepEqual(togglePlace([{ book: 'g', cat: 's' }], 'g', 's'), []);
+  assert.deepEqual(togglePlace([], 'g', ''), [{ book: 'g', cat: '' }]);
+  const m = mergeData({ books: [{ ...g, title: 'Gesund neu', updatedAt: '2027-01-01T00:00:00.000Z' }] }, d);
+  assert.equal(m.books[0].title, 'Gesund neu');
+});

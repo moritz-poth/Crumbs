@@ -3,7 +3,7 @@
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const now = () => new Date().toISOString();
 
-export const emptyData = () => ({ version: 1, recipes: [], pantry: [], shopping: [], staples: { list: DEFAULT_STAPLES.slice(), updatedAt: '' } });
+export const emptyData = () => ({ version: 1, recipes: [], books: [], pantry: [], shopping: [], staples: { list: DEFAULT_STAPLES.slice(), updatedAt: '' } });
 export const DEFAULT_STAPLES = ['Salz', 'Pfeffer', 'Öl', 'Olivenöl', 'Wasser', 'Zucker'];
 
 const UNITS = ['g', 'gramm', 'kg', 'kilo', 'mg', 'ml', 'milliliter', 'l', 'liter', 'cl', 'dl', 'el', 'tl', 'msp', 'prise', 'prisen', 'bund', 'stück', 'stk', 'dose', 'dosen',
@@ -124,10 +124,25 @@ export function mergeData(local, remote) {
   return {
     version: 1,
     recipes: mergeLists(l.recipes, r.recipes),
+    books: mergeLists(l.books, r.books),
     pantry: mergeLists(l.pantry, r.pantry),
     shopping: mergeLists(l.shopping, r.shopping),
     staples: (l.staples.updatedAt || '') >= (r.staples.updatedAt || '') ? l.staples : r.staples,
   };
+}
+
+export const BOOK_COLORS = ['grape', 'indigo', 'almond', 'lilac', 'rose', 'mist'];
+
+// Recipes of a book; cat undefined = whole book, '' = without (existing) category, else that category.
+export function recipesIn(recipes, book, cat) {
+  const cats = new Set((book.categories || []).map((c) => c.id));
+  return recipes.filter((r) => !r.deleted && (r.places || []).some((p) => p.book === book.id && (
+    cat === undefined || (cat === '' ? !p.cat || !cats.has(p.cat) : p.cat === cat))));
+}
+
+export function togglePlace(places, book, cat) {
+  const has = (places || []).some((p) => p.book === book && p.cat === cat);
+  return has ? places.filter((p) => !(p.book === book && p.cat === cat)) : [...(places || []), { book, cat }];
 }
 
 export const PHOTO_PATH = /^photos\/[A-Za-z0-9_-]{1,80}\.(jpg|jpeg|png|webp)$/;
@@ -163,11 +178,24 @@ export function normalizeImport(raw) {
       notes: String(r.notes || ''),
       // only a file inside the data repo's photos/ folder; anything else (URLs, ../) is dropped
       ...(typeof r.photo === 'string' && PHOTO_PATH.test(r.photo) ? { photo: r.photo } : {}),
+      // where the recipe sits: any number of { book, cat }; cat '' = in the book without a category
+      places: (Array.isArray(r.places) ? r.places : []).filter((x) => x && typeof x.book === 'string' && x.book)
+        .map((x) => ({ book: String(x.book), cat: typeof x.cat === 'string' ? x.cat : '' })),
       createdAt: String(r.createdAt || stamp),
       updatedAt: String(r.updatedAt || stamp),
       ...(r.deleted ? { deleted: true } : {}),
     })),
     pantry: clean(data.pantry, (p) => ({ id: String(p.id || uid()), name: String(p.name || ''), updatedAt: String(p.updatedAt || stamp), ...(p.deleted ? { deleted: true } : {}) })),
+    books: clean(data.books, (b) => ({
+      id: String(b.id || uid()),
+      title: String(b.title || 'Kochbuch'),
+      color: BOOK_COLORS.includes(b.color) ? b.color : BOOK_COLORS[0],
+      categories: (Array.isArray(b.categories) ? b.categories : []).filter((c) => c && typeof c === 'object')
+        .map((c) => ({ id: String(c.id || uid()), title: String(c.title || '') })).filter((c) => c.title),
+      createdAt: String(b.createdAt || stamp),
+      updatedAt: String(b.updatedAt || stamp),
+      ...(b.deleted ? { deleted: true } : {}),
+    })),
     shopping: clean(data.shopping, (s) => ({
       id: String(s.id || uid()), name: String(s.name || ''), qty: String(s.qty || ''), recipeId: s.recipeId ? String(s.recipeId) : null,
       done: !!s.done, updatedAt: String(s.updatedAt || stamp), ...(s.deleted ? { deleted: true } : {}),

@@ -1,5 +1,5 @@
 // App state: kept in localStorage (works offline), mirrored to GitHub when sync is set up.
-import { emptyData, mergeData, normalizeImport, now, uid, parseIngredient } from './core.js';
+import { emptyData, mergeData, normalizeImport, now, uid, parseIngredient, togglePlace as toggled } from './core.js';
 import { pull, push, fetchPhoto, uploadPhoto, SyncError } from './github.js';
 
 const DATA_KEY = 'crumbs.data';
@@ -45,6 +45,30 @@ export function saveRecipe(fields) {
 export function deleteRecipe(id) {
   data.recipes = data.recipes.map((r) => (r.id === id ? { id, deleted: true, updatedAt: now() } : r));
   save();
+}
+
+// --- cookbooks ---
+export const books = () => live(data.books || []).sort((a, b) => a.title.localeCompare(b.title, 'de'));
+export const book = (id) => live(data.books || []).find((b) => b.id === id);
+
+export function saveBook(fields) {
+  const stamp = now();
+  const existing = (data.books || []).find((b) => b.id === fields.id);
+  const b = { ...(existing || { id: uid(), createdAt: stamp, categories: [] }), ...fields, updatedAt: stamp };
+  data.books = existing ? data.books.map((x) => (x.id === b.id ? b : x)) : [...(data.books || []), b];
+  save();
+  return b.id;
+}
+
+// recipes keep their place entries; places pointing at a deleted book are simply not shown
+export function deleteBook(id) {
+  data.books = data.books.map((b) => (b.id === id ? { id, deleted: true, updatedAt: now() } : b));
+  save();
+}
+
+export function togglePlace(recipeId, bookId, cat) {
+  const r = recipe(recipeId);
+  if (r) saveRecipe({ id: recipeId, places: toggled(r.places || [], bookId, cat) });
 }
 
 // --- pantry ("what I have") ---
