@@ -60,6 +60,7 @@ export const de = {
   editRecipe: 'Rezept bearbeiten',
   fTitle: 'Titel',
   fTitlePh: 'z. B. Linsen-Dal',
+  fPhoto: 'Foto',
   fTime: 'Zeit',
   fTimePh: 'z. B. 30 Min',
   fServings: 'Portionen',

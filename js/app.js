@@ -3,7 +3,7 @@ import { t } from './i18n.js';
 import { checkRecipe, suggest, formatIngredient, parseIngredient, sourceLabel } from './core.js';
 import { SAMPLES } from './sample.js';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null };
 
@@ -45,6 +45,13 @@ function render() {
   const tab = { list: 'list', r: 'list', edit: 'list', new: 'list', kochen: 'kochen', einkauf: 'einkauf', einstellungen: 'einstellungen' }[r.view] || 'list';
   app.innerHTML = nav(tab) + `<main class="main" id="main">${(views[r.view] || list)(r.id)}</main>`;
   if (focused) document.getElementById(focused)?.focus();
+  hydratePhotos();
+}
+
+function redrawPhotoField() {
+  const box = app.querySelector('.form-photo');
+  const r = S.recipe(app.querySelector('form[data-form=recipe]')?.dataset.id || '');
+  if (box) box.outerHTML = photoField(r);
   hydratePhotos();
 }
 
@@ -185,6 +192,26 @@ function detail(id) {
 const safeUrl = (u) => (/^https?:\/\//i.test(u) ? u : '#');
 const notFound = () => `<section class="empty"><h2>${t('notFound')}</h2><a class="btn" href="#/">${t('back')}</a></section>`;
 
+// photo chosen in the form waits here until "Speichern": the recipe id may not exist yet
+ui.pendingPhoto = null; // null = unchanged, Blob = new photo, 'remove' = delete
+
+function photoField(r) {
+  const canSync = !!S.syncConfig();
+  const pending = ui.pendingPhoto;
+  const has = pending instanceof Blob || (pending !== 'remove' && r && r.photo);
+  const img = pending instanceof Blob ? `<img class="photo loaded" src="${esc(ui.pendingPhotoUrl)}" alt="">` : pending !== 'remove' && r ? photo(r) : '';
+  return `<div class="form-photo">
+      <span class="form-label">${t('fPhoto')}</span>
+      <div class="form-photo-row">
+        <div class="form-photo-box" id="form-photo-box" style="background:${tint(r ? r.id : 'new')}">${BOWL}${img}</div>
+        ${canSync ? `<div class="row">
+          <label class="btn small">${svg(I.camera, 16)}${has ? t('photoChange') : t('photoAdd')}<input type="file" id="form-photo" accept="image/*" hidden></label>
+          ${has ? `<button type="button" class="btn small" data-action="form-photo-remove">${svg(I.trash, 16)}${t('photoRemove')}</button>` : ''}
+        </div>` : `<p class="hint">${t('photoNeedsSync')}</p>`}
+      </div>
+    </div>`;
+}
+
 function edit(id) {
   const r = id ? S.recipe(id) : null;
   if (id && !r) return notFound();
@@ -195,6 +222,7 @@ function edit(id) {
   return `<form class="form" data-form="recipe" data-id="${esc(id || '')}">
     <header class="page-head"><h1>${r ? t('editRecipe') : t('newRecipe')}</h1></header>
     <label>${t('fTitle')}<input name="title" required value="${esc(v.title)}" placeholder="${t('fTitlePh')}"></label>
+    ${photoField(r)}
     <div class="two">
       <label>${t('fTime')}<input name="time" value="${esc(v.time)}" placeholder="${t('fTimePh')}"></label>
       <label>${t('fServings')}<input name="servings" type="number" min="1" max="50" inputmode="numeric" value="${esc(v.servings)}"></label>
@@ -358,6 +386,7 @@ app.addEventListener('click', (e) => {
     case 'sync-off': S.setSyncConfig(null); toast(t('syncDisconnected')); break;
     case 'export': exportBackup(); break;
     case 'photo-remove': S.removePhoto(id); toast(t('photoRemoved')); break;
+    case 'form-photo-remove': ui.pendingPhoto = 'remove'; redrawPhotoField(); break;
   }
 });
 
@@ -378,6 +407,18 @@ app.addEventListener('keydown', (e) => {
 
 app.addEventListener('change', async (e) => {
   if (e.target.id === 'staples') { S.setStaples(e.target.value); toast(t('saved')); }
+  if (e.target.id === 'form-photo' && e.target.files[0]) {
+    try {
+      const blob = await shrink(e.target.files[0]);
+      if (ui.pendingPhotoUrl) URL.revokeObjectURL(ui.pendingPhotoUrl);
+      ui.pendingPhoto = blob;
+      ui.pendingPhotoUrl = URL.createObjectURL(blob);
+      redrawPhotoField();
+    } catch {
+      toast(t('photoFailed'), 8000);
+    }
+    return;
+  }
   if (e.target.id === 'photo-file' && e.target.files[0]) {
     const file = e.target.files[0];
     const id = e.target.dataset.id;
@@ -420,8 +461,14 @@ app.addEventListener('submit', async (e) => {
       notes: v.notes.trim(),
     });
     delete ui.servings[id];
+    const pending = ui.pendingPhoto;
+    ui.pendingPhoto = null;
     location.hash = '#/r/' + encodeURIComponent(id);
-    toast(t('saved'));
+    if (pending === 'remove') S.removePhoto(id);
+    if (pending instanceof Blob) {
+      toast(t('photoUploading'), 60000);
+      try { await S.setPhoto(id, pending); toast(t('saved')); } catch { toast(t('photoFailed'), 8000); }
+    } else toast(t('saved'));
   }
   if (f.dataset.form === 'sync') {
     S.setSyncConfig({ owner: v.owner.trim(), repo: v.repo.trim(), token: v.token.trim(), path: 'crumbs.json' });
@@ -458,8 +505,16 @@ async function exportBackup() {
   toast(t('exported'));
 }
 
-S.subscribe(render);
-addEventListener('hashchange', () => { ui.confirmDelete = null; render(); scrollTo(0, 0); });
+S.subscribe(() => {
+  if (app.querySelector('form[data-form=recipe]')) return; // a sync while typing would otherwise reset the form
+  render();
+});
+addEventListener('hashchange', () => {
+  ui.confirmDelete = null;
+  if (!/^#\/(new|edit)/.test(location.hash)) ui.pendingPhoto = null;
+  render();
+  scrollTo(0, 0);
+});
 render();
 if (S.syncConfig()) S.syncNow();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');

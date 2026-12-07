@@ -212,3 +212,12 @@ img.photo.loaded { opacity: 1; }
 .float-btn.bottom { top: auto; bottom: 40px; right: 16px; cursor: pointer; border: 0; font: inherit; font-size: 14px; font-weight: 700; }
 .float-btn.bottom-left { top: auto; bottom: 40px; left: 16px; padding: 0; border: 0; cursor: pointer; }
 @media (min-width: 900px) { .main .float-btn.bottom, .main .float-btn.bottom-left { bottom: 16px; } }
+
+/* ---- photo field in the recipe form ---- */
+.form-photo { display: flex; flex-direction: column; gap: 6px; }
+.form-label { font-size: 14px; font-weight: 700; }
+.form-photo-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.form-photo-box { position: relative; overflow: hidden; width: 120px; height: 96px; border-radius: 16px; display: flex; align-items: center; justify-content: center; flex: none; }
+.form-photo-box .bowl { width: 60%; }
+.form-photo .row { gap: 8px; }
+.form .form-photo label.btn { flex-direction: row; gap: 8px; font-size: 13px; }
