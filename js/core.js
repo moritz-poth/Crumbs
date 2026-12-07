@@ -19,7 +19,7 @@ const UNIT_ALIAS = {
   zehen: 'Zehe', scheiben: 'Scheibe', bünde: 'Bund', zweige: 'Zweig', blätter: 'Blatt', stangen: 'Stange', dosen: 'Dose',
   packung: 'Pck.', packungen: 'Pck.', pck: 'Pck.', pkg: 'Pck.', päckchen: 'Pck.', tassen: 'Tasse', gläser: 'Glas',
   cups: 'cup', tablespoon: 'tbsp', tablespoons: 'tbsp', teaspoon: 'tsp', teaspoons: 'tsp', ounce: 'oz', ounces: 'oz', pound: 'lb', pounds: 'lb', lbs: 'lb',
-  pint: 'pt', pints: 'pt', quart: 'qt', quarts: 'qt', sticks: 'stick',
+  pfund: 'lb', pint: 'pt', pints: 'pt', quart: 'qt', quarts: 'qt', sticks: 'stick',
 };
 for (const [, list] of UNIT_GROUPS) for (const u of list) UNIT_ALIAS[u.toLowerCase().replace(/\.$/, '')] = u;
 // "el", "Esslöffel", "Stück" → "EL", "EL", "Stk."; unknown units stay as written
