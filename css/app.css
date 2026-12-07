@@ -243,7 +243,7 @@ img.photo.loaded { opacity: 1; }
 .book-row { display: flex; gap: 14px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: none; }
 .book-card { flex: none; width: 112px; display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--text); }
 .book { position: relative; height: 148px; border-radius: 6px 14px 14px 6px; padding: 12px 10px 12px 18px; display: flex; align-items: flex-end;
-  box-shadow: inset 6px 0 0 rgba(0, 0, 0, .12), 0 6px 14px rgba(34, 34, 59, .12); overflow: hidden; }
+  box-shadow: inset 6px 0 0 var(--spine, rgba(0, 0, 0, .12)), 0 6px 14px rgba(34, 34, 59, .12); overflow: hidden; }
 .book.new { background: transparent; border: 2px dashed var(--ring); box-shadow: none; color: var(--muted); flex-direction: column; align-items: flex-start; justify-content: space-between; }
 .book-title { font-size: 16px; font-weight: 700; line-height: 1.2; hyphens: auto; overflow-wrap: anywhere; }
 .book-meta { font-size: 13px; color: var(--muted); }

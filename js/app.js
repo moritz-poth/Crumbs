@@ -4,7 +4,7 @@ import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, pa
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.8.2';
+export const VERSION = '0.8.3';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/' };
 
@@ -201,7 +201,8 @@ function list() {
 
 
 // ---------- cookbooks ----------
-const bookStyle = (b) => { const p = bookPalette(b.color); return `background:${p.bg};color:${p.fg}`; };
+// --spine: the darker band on the left edge of a cover; on dark covers a lighter band, so it shows on every colour
+const bookStyle = (b) => { const p = bookPalette(b.color); const dark = p.fg === '#FFFFFF'; return `background:${p.bg};color:${p.fg};--spine:${dark ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.12)'}`; };
 // cover placeholder: a steaming pot in the line style of the app icon, tone in tone with the book colour
 const pot = (tone) => `<svg class="pot" viewBox="0 0 120 100" fill="none" stroke="${tone}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M50 28c-3-4.2 3-7.8 0-12M60 28c-3-4.2 3-7.8 0-12M70 28c-3-4.2 3-7.8 0-12"/>
