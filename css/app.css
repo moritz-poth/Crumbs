@@ -248,10 +248,10 @@ img.photo.loaded { opacity: 1; }
 .book.new { background: transparent; border: 2px dashed var(--ring); box-shadow: none; color: var(--muted); flex-direction: column; align-items: flex-start; justify-content: space-between; }
 .book-title { font-size: 16px; font-weight: 700; line-height: 1.2; hyphens: auto; overflow-wrap: anywhere; }
 .book-meta { font-size: 13px; color: var(--muted); }
-.book-head { position: relative; margin: calc(-28px - env(safe-area-inset-top, 0px)) -20px 0; padding: calc(env(safe-area-inset-top, 0px) + 98px) 20px 22px; border-radius: 0 0 28px 28px; }
+.book-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.book-head { position: relative; margin: 0 0 16px; padding: 20px 20px 20px 22px; border-radius: 24px; }
 .book-head h1 { font-size: 32px; }
 .book-head p { margin: 4px 0 0; font-size: 14px; opacity: .85; }
-.book-head .float-btn { color: var(--text); }
 .chip-n { font-weight: 500; opacity: .7; }
 .book-actions { margin: -6px 0 16px; }
 .places { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -279,8 +279,7 @@ img.photo.loaded { opacity: 1; }
 .place-book h2 { display: flex; align-items: center; gap: 8px; margin: 14px 16px 4px; font-size: 17px; }
 .pad { padding: 14px 0; }
 @media (min-width: 900px) {
-  .main .book-head { margin: 0 0 18px; border-radius: 24px; padding: 76px 28px 24px; }
-  .main .book-head .float-btn { top: 16px; }
+  .main .book-head { margin: 0 0 18px; padding: 24px 28px; }
   .book-row { flex-wrap: wrap; overflow: visible; }
 }
 .detail-actions .icon-btns { margin-left: auto; display: flex; gap: 10px; }
@@ -329,8 +328,8 @@ img.photo.loaded { opacity: 1; }
 .book-pic .pot { width: 74px; }
 .book.has-photo .book-title { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .book-head-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
-.book-head .cover { position: relative; flex: none; width: 84px; height: 84px; border-radius: 16px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
-.book-head .cover .pot { width: 76px; }
+.book-head .cover { position: relative; flex: none; width: 72px; height: 72px; border-radius: 16px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.book-head .cover .pot { width: 66px; }
 .cover-box .pot { width: 140px; }
 .swatch.add { background: var(--surface); border: 1.5px dashed var(--ring); color: var(--muted); }
 .swatch.add input { opacity: 0; }

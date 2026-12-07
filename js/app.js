@@ -4,7 +4,7 @@ import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, pa
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.8.6';
+export const VERSION = '0.8.7';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/' };
 
@@ -54,11 +54,10 @@ function render() {
 }
 
 // iOS paints the status-bar area in the theme colour: match it to what is at the top of the page
-// (book colour, recipe header), so the bar and its blur blend in instead of a light band over a dark header
+// (recipe header), so the bar and its blur blend in instead of a light band over a dark header
 function setTopColor(r) {
-  const b = r.view === 'b' && S.book(r.id);
-  const rec = r.view === 'r' && S.recipe(r.id);
-  const color = b ? bookPalette(b.color).bg : rec ? (tint(rec.id) === 'var(--p2)' ? '#DDD3DA' : '#E6D5CF') : '#F2E9E4';
+  const rec = r.view === 'r' && S.recipe(r.id); // cookbook banners sit below the bar since 0.8.7
+  const color = rec ? (tint(rec.id) === 'var(--p2)' ? '#DDD3DA' : '#E6D5CF') : '#F2E9E4';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', color);
   document.documentElement.style.setProperty('--top', color);
 }
@@ -244,9 +243,12 @@ function bookView(id) {
   const loose = recipesIn(all, b, '').length;
   const shown = recipesIn(all, b, cat);
   const chip = (key, label, n) => `<button class="chip${cat === key ? ' on' : ''}" data-action="book-cat" data-id="${esc(id)}" data-key="${key === undefined ? '*' : esc(key)}" aria-pressed="${cat === key}">${esc(label)} <span class="chip-n">${n}</span></button>`;
-  return `<header class="book-head" style="${bookStyle(b)}">
-      <a class="float-btn left" href="#/" aria-label="${t('back')}" title="${t('back')}">${svg(I.back)}</a>
-      <a class="float-btn right" href="#/bedit/${encodeURIComponent(id)}">${t('edit')}</a>
+  // buttons on the page background, the book as a rounded banner below them (clear of the iOS status bar)
+  return `<div class="book-bar">
+      <a class="btn round" href="#/" aria-label="${t('back')}" title="${t('back')}">${svg(I.back)}</a>
+      <a class="btn" href="#/bedit/${encodeURIComponent(id)}">${t('edit')}</a>
+    </div>
+    <header class="book-head" style="${bookStyle(b)}">
       <div class="book-head-row"><div><h1>${esc(b.title)}</h1>
       <p>${t('recipeCount', recipesIn(all, b).length)}</p></div>${cover(b)}</div>
     </header>
