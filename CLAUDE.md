@@ -26,3 +26,6 @@ deletions are tombstones (`deleted: true`).
 - Recipe form: ingredients as rows (product · unit dropdown from `UNIT_GROUPS` · amount via `parseAmount`), the empty
   last row grows a new one while typing; group rows keep `group`. An amount without unit is saved/shown as "Stk.".
   Units are normalized with `normalizeUnit` ("el" → "EL"). Steps: one numbered field each, Enter confirms and opens the next.
+- Cookbooks (0.8.0): `color` is a preset name or an own `#rrggbb`; `photo` = cover in `photos/` (via `setBookPhoto`).
+  `bookPalette()` gives background, readable text colour and a tone for the steaming-pot placeholder.
+  Older versions (< 0.8.0) reset own colours to grape and drop `photo` when they sync – update all devices first.

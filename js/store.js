@@ -225,14 +225,31 @@ export async function photoUrl(path) {
   return url;
 }
 
-export async function setPhoto(recipeId, blob) {
+// uploads a JPEG to the data repo and caches it; returns its path
+async function uploadNew(id, blob) {
   const cfg = syncConfig();
   if (!cfg) throw new SyncError('nosync', 0);
-  const path = `photos/${recipeId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)}-${Date.now().toString(36)}.jpg`;
+  const path = `photos/${id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)}-${Date.now().toString(36)}.jpg`;
   await uploadPhoto(cfg, path, blob);
   if ('caches' in self) await (await caches.open('crumbs-photos')).put(new Request(new URL('__photos/' + path, location.href)), new Response(blob, { headers: { 'Content-Type': 'image/jpeg' } }));
   photoUrls.set(path, URL.createObjectURL(blob));
-  saveRecipe({ id: recipeId, photo: path });
+  return path;
+}
+
+export async function setPhoto(recipeId, blob) {
+  saveRecipe({ id: recipeId, photo: await uploadNew(recipeId, blob) });
+}
+
+// cookbook cover; null removes it
+export async function setBookPhoto(bookId, blob) {
+  if (!blob) {
+    const { photo: _gone, ...rest } = book(bookId) || {};
+    if (!rest.id) return;
+    data.books = data.books.map((x) => (x.id === bookId ? { ...rest, updatedAt: now() } : x));
+    save();
+    return;
+  }
+  saveBook({ id: bookId, photo: await uploadNew('book-' + bookId, blob) });
 }
 
 export function removePhoto(recipeId) {

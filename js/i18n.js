@@ -31,6 +31,8 @@ export const de = {
   editBook: 'Kochbuch bearbeiten',
   allRecipes: 'Alle Rezepte',
   bookTitlePh: 'z. B. Omas Rezepte',
+  bookCover: 'Titelbild',
+  colorOwn: 'Eigene Farbe',
   bookColor: 'Farbe',
   color_grape: 'Dusty Grape',
   color_indigo: 'Indigo',

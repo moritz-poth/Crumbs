@@ -159,6 +159,25 @@ export function mergeData(local, remote) {
 }
 
 export const BOOK_COLORS = ['grape', 'indigo', 'almond', 'lilac', 'rose', 'mist'];
+const PRESET = { grape: '#4A4E69', indigo: '#22223B', almond: '#C9ADA7', lilac: '#9A8C98', rose: '#E6D5CF', mist: '#DDD3DA' };
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const INK = '#22223B', PAPER = '#FFFFFF';
+
+const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const lum = (hex) => {
+  const [r, g, b] = rgbOf(hex).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+const mix = (hex, to, k) => '#' + rgbOf(hex).map((v, i) => Math.round(v + (rgbOf(to)[i] - v) * k).toString(16).padStart(2, '0')).join('');
+
+// colours of a cookbook: preset name or own "#rrggbb" → background, text colour (the better contrast)
+// and a tone of the same colour for the cover icon: lighter on dark covers, darker on light ones
+export function bookPalette(color) {
+  const bg = HEX.test(color) ? color.toUpperCase() : PRESET[color] || PRESET.grape;
+  const dark = contrast(bg, PAPER) > contrast(bg, INK);
+  return { bg, fg: dark ? PAPER : INK, tone: dark ? mix(bg, '#FFFFFF', 0.45) : mix(bg, '#000000', 0.3) };
+}
 
 // Recipes of a book; cat undefined = whole book, '' = without (existing) category, else that category.
 export function recipesIn(recipes, book, cat) {
@@ -216,7 +235,8 @@ export function normalizeImport(raw) {
     books: clean(data.books, (b) => ({
       id: String(b.id || uid()),
       title: String(b.title || 'Kochbuch'),
-      color: BOOK_COLORS.includes(b.color) ? b.color : BOOK_COLORS[0],
+      color: BOOK_COLORS.includes(b.color) || HEX.test(b.color) ? b.color : BOOK_COLORS[0],
+      ...(typeof b.photo === 'string' && PHOTO_PATH.test(b.photo) ? { photo: b.photo } : {}),
       categories: (Array.isArray(b.categories) ? b.categories : []).filter((c) => c && typeof c === 'object')
         .map((c) => ({ id: String(c.id || uid()), title: String(c.title || '') })).filter((c) => c.title),
       createdAt: String(b.createdAt || stamp),

@@ -164,3 +164,18 @@ test('units are normalized, amounts parsed, pieces get "Stk."', async () => {
   assert.equal(formatIngredient({ amount: 1, unit: 'el', name: 'Öl' }, 2), '2 EL');
   assert.deepEqual(parseIngredient('2 Esslöffel Zucker'), { amount: 2, unit: 'EL', name: 'Zucker' });
 });
+
+test('cookbooks: own colours and cover photo survive normalizing, palette picks readable text', async () => {
+  const { bookPalette } = await import('../js/core.js');
+  const n = normalizeImport({ recipes: [], books: [
+    { id: 'a', title: 'A', color: '#e07a5f', photo: 'photos/book-a-1.jpg' },
+    { id: 'b', title: 'B', color: 'red', photo: 'https://evil.example/x.jpg' },
+  ] });
+  assert.equal(n.books[0].color, '#e07a5f');
+  assert.equal(n.books[0].photo, 'photos/book-a-1.jpg');
+  assert.equal(n.books[1].color, 'grape');
+  assert.equal(n.books[1].photo, undefined);
+  assert.deepEqual(bookPalette('indigo'), { bg: '#22223B', fg: '#FFFFFF', tone: '#858593' });
+  assert.equal(bookPalette('#F2CC8F').fg, '#22223B'); // light cover: dark text, darker icon
+  assert.equal(bookPalette('nonsense').bg, '#4A4E69');
+});
