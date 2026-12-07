@@ -333,7 +333,3 @@ img.photo.loaded { opacity: 1; }
 .cover-box .pot { width: 140px; }
 .swatch.add { background: var(--surface); border: 1.5px dashed var(--ring); color: var(--muted); }
 .swatch.add input { opacity: 0; }
-/* iPhone: once the page scrolls, an opaque strip in the background colour covers the status-bar area,
-   so content only fades out under iOS's own edge blur above our content (at rest coloured heroes keep the top) */
-body::before { content: ''; position: fixed; z-index: 30; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--ground); opacity: 0; transition: opacity .15s; pointer-events: none; }
-body.scrolled::before { opacity: 1; }
