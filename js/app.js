@@ -4,7 +4,7 @@ import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, pa
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.7.1';
+export const VERSION = '0.7.2';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, pickQuery: '' };
 
@@ -26,8 +26,8 @@ const I = {
   play: '<path d="M7 4v16l13-8z" fill="currentColor" stroke="none"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
-  file: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>',
-  send: '<path d="M21 3 10 14"/><path d="M21 3 14 21l-4-7-7-4z"/>',
+  share: '<path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2"/>',
+  printer: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z" fill="var(--surface)"/>',
   link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
 };
 // the app's own motif: ink bowl, used as photo placeholder
@@ -227,7 +227,7 @@ function bookView(id) {
     </header>
     <div class="chips">${chip(undefined, t('filterAll'), recipesIn(all, b).length)}${b.categories.map((c) => chip(c.id, c.title, recipesIn(all, b, c.id).length)).join('')}${loose && b.categories.length ? chip('', t('noCategory'), loose) : ''}</div>
     <div class="row book-actions"><a class="btn small" href="#/pick/${encodeURIComponent(id)}/${encodeURIComponent(cat === undefined ? '_' : cat || '_')}">${svg(I.check, 16)}${t('pickRecipes')}</a>
-      ${shown.length ? `<button class="btn small" data-action="send-book" data-id="${esc(id)}">${svg(I.send, 16)}${cat === undefined ? t('sendBook') : t('sendCat')}</button>` : ''}</div>
+      ${shown.length ? `<button class="btn small" data-action="send-book" data-id="${esc(id)}">${svg(I.share, 16)}${cat === undefined ? t('sendBook') : t('sendCat')}</button>` : ''}</div>
     ${shown.length ? `<div class="grid">${cards(shown)}</div>` : `<p class="muted">${t('bookEmpty')}</p>`}`;
 }
 
@@ -343,13 +343,13 @@ function detail(id) {
       ${addCount ? `<button class="btn primary wide" data-action="to-shopping" data-id="${esc(id)}">${svg(I.plus)}${check ? t('addMissing', addCount) : t('addAll')}</button>` : `<p class="ok-line">${t('allThere')}</p>`}
       ${(r.steps || []).length ? `<h2>${t('steps')}</h2><ol class="steps">${r.steps.map((s) => `<li><span>${esc(s)}</span></li>`).join('')}</ol>` : ''}
       ${r.notes ? `<h2>${t('notes')}</h2><p class="notes">${esc(r.notes)}</p>` : ''}
-      <div class="row actions">
-        <button class="btn" data-action="send" data-id="${esc(id)}">${svg(I.send, 16)}${t('send')}</button>
-        <button class="btn" data-action="pdf" data-id="${esc(id)}">${svg(I.file, 16)}${t('pdf')}</button>
-      </div>
-      <div class="row actions second">
+      <div class="row actions detail-actions">
         <a class="btn" href="#/edit/${encodeURIComponent(id)}">${t('edit')}</a>
         <button class="btn${confirm ? ' danger' : ''}" data-action="delete" data-id="${esc(id)}">${confirm ? t('confirmDelete') : t('delete')}</button>
+        ${confirm ? '' : `<span class="icon-btns">
+          <button class="btn round" data-action="send" data-id="${esc(id)}" aria-label="${t('send')}" title="${t('send')}">${svg(I.share)}</button>
+          <button class="btn round" data-action="pdf" data-id="${esc(id)}" aria-label="${t('pdf')}" title="${t('pdf')}">${svg(I.printer)}</button>
+        </span>`}
       </div>
     </div>
   </article>`;

@@ -274,7 +274,8 @@ img.photo.loaded { opacity: 1; }
   .book-row { flex-wrap: wrap; overflow: visible; }
 }
 .cat-row .icon-btn { border: 0; background: transparent; cursor: pointer; }
-.actions.second { margin-top: 10px; }
+.detail-actions .icon-btns { margin-left: auto; display: flex; gap: 10px; }
+.btn.round { width: 44px; padding: 0; border-radius: 50%; }
 .place-book > p { margin: 0 16px 10px 34px; }
 /* received recipes: small photo + title */
 .incoming-list { list-style: none; padding: 4px 16px; margin: 0 0 12px; }

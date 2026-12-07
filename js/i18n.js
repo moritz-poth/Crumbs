@@ -175,7 +175,7 @@ export const de = {
   backupText: 'Exportiert alle Rezepte, den Vorrat und die Einkaufsliste als JSON-Datei. Beim Import werden die Daten zusammengeführt; neuere Einträge gewinnen, nichts wird gelöscht.',
   export: 'Exportieren',
   exported: 'Sicherung gespeichert.',
-  pdf: 'PDF',
+  pdf: 'Als PDF sichern oder drucken',
   send: 'Senden',
   sendBook: 'Buch senden',
   sendCat: 'Kategorie senden',
