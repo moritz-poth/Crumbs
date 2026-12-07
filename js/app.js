@@ -4,9 +4,9 @@ import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, pa
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.7.3';
+export const VERSION = '0.7.4';
 const app = document.getElementById('app');
-const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, pickQuery: '' };
+const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/' };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tint = (id) => ([...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % 2 ? 'var(--p2)' : 'var(--p1)');
@@ -44,7 +44,7 @@ function route() {
 function render() {
   const focused = document.activeElement && document.activeElement.id;
   const r = route();
-  const views = { list, r: detail, edit, new: edit, b: bookView, bnew: bookForm, bedit: bookForm, pick, place, empfangen: incoming, kochen: cook, einkauf: shop, einstellungen: settings };
+  const views = { list, r: detail, edit, new: edit, b: bookView, bnew: bookForm, bedit: bookForm, place, empfangen: incoming, kochen: cook, einkauf: shop, einstellungen: settings };
   const tab = { kochen: 'kochen', einkauf: 'einkauf', einstellungen: 'einstellungen' }[r.view] || 'list';
   app.innerHTML = nav(tab) + `<main class="main" id="main">${(views[r.view] || list)(r.id, r.extra)}</main>`;
   if (focused) document.getElementById(focused)?.focus();
@@ -133,10 +133,15 @@ function readIngList(form) {
 
 function nav(active) {
   const open = S.shopping().filter((s) => !s.done).length;
+  // cookbooks as sub-entries of "Rezepte" (sidebar only, hidden in the phone tab bar)
+  const r = route();
+  const inBook = r.view === 'b' || r.view === 'bedit' ? r.id : null;
+  const books = S.books();
+  const sub = books.length ? `<div class="nav-books">${books.map((b) => `<a class="nav-sub${b.id === inBook ? ' active' : ''}" href="#/b/${encodeURIComponent(b.id)}"${b.id === inBook ? ' aria-current="page"' : ''}><span class="dot" style="${bookStyle(b)}"></span><span>${esc(b.title)}</span></a>`).join('')}</div>` : '';
   const item = (key, href, icon, label, badge = '') => `<a class="nav-item${active === key ? ' active' : ''}" href="${href}"${active === key ? ' aria-current="page"' : ''}>${svg(icon)}<span>${label}</span>${badge}</a>`;
-  return `<nav class="nav" aria-label="${t('navLabel')}">
+  return `<nav class="nav${inBook ? ' in-book' : ''}" aria-label="${t('navLabel')}">
     <div class="nav-brand"><img src="icons/favicon.svg" alt="" width="28" height="28"><span>Crumbs</span></div>
-    ${item('list', '#/', I.book, t('tabRecipes'))}
+    ${item('list', '#/', I.book, t('tabRecipes'))}${sub}
     ${item('kochen', '#/kochen', I.pot, t('tabCook'))}
     ${item('einkauf', '#/einkauf', I.list, t('tabShop'), open ? `<span class="badge" aria-label="${t('openItems', open)}">${open}</span>` : '')}
     ${item('einstellungen', '#/einstellungen', I.gear, t('tabSettings')).replace('nav-item', 'nav-item nav-settings')}
@@ -227,8 +232,7 @@ function bookView(id) {
       <p>${t('recipeCount', recipesIn(all, b).length)}</p>
     </header>
     <div class="chips">${chip(undefined, t('filterAll'), recipesIn(all, b).length)}${b.categories.map((c) => chip(c.id, c.title, recipesIn(all, b, c.id).length)).join('')}${loose && b.categories.length ? chip('', t('noCategory'), loose) : ''}</div>
-    <div class="row book-actions"><a class="btn small" href="#/pick/${encodeURIComponent(id)}/${encodeURIComponent(cat === undefined ? '_' : cat || '_')}">${svg(I.check, 16)}${t('pickRecipes')}</a>
-      ${shown.length ? `<button class="btn small" data-action="send-book" data-id="${esc(id)}">${svg(I.share, 16)}${cat === undefined ? t('sendBook') : t('sendCat')}</button>` : ''}</div>
+    ${shown.length ? `<div class="row book-actions"><button class="btn small" data-action="send-book" data-id="${esc(id)}">${svg(I.share, 16)}${cat === undefined ? t('sendBook') : t('sendCat')}</button></div>` : ''}
     ${shown.length ? `<div class="grid">${cards(shown)}</div>` : `<p class="muted">${t('bookEmpty')}</p>`}`;
 }
 
@@ -240,10 +244,12 @@ function bookForm(id) {
   return `<form class="form" data-form="book" data-id="${esc(id || '')}">
     <header class="page-head"><h1>${b ? t('editBook') : t('newBook')}</h1></header>
     <label>${t('fTitle')}<input name="title" required value="${esc(v.title)}" placeholder="${t('bookTitlePh')}"></label>
-    <fieldset class="colors"><legend class="form-label">${t('bookColor')}</legend>
+    <div class="field"><span class="form-label" id="color-label">${t('bookColor')}</span>
+      <div class="colors" role="radiogroup" aria-labelledby="color-label">
       ${BOOK_COLORS.map((c) => `<label class="swatch" style="background:${BOOK_COLOR[c][0]}" title="${t('color_' + c)}"><input type="radio" name="color" value="${c}"${v.color === c ? ' checked' : ''} aria-label="${t('color_' + c)}"><span aria-hidden="true">${svg(I.check, 16)}</span></label>`).join('')}
-    </fieldset>
-    <div class="form-cats"><span class="form-label">${t('categories')}</span>
+      </div>
+    </div>
+    <div class="field form-cats"><span class="form-label">${t('categories')}</span>
       <p class="hint">${t('categoriesHint')}</p>
       <ul id="cat-list">${v.categories.map((c) => catRow(c.id, c.title)).join('')}</ul>
       <button type="button" class="btn small" data-action="cat-add">${svg(I.plus, 16)}${t('addCategory')}</button>
@@ -256,30 +262,7 @@ function bookForm(id) {
   </form>`;
 }
 
-const catRow = (id, title) => `<li class="cat-row"><input data-cat-id="${esc(id)}" value="${esc(title)}" placeholder="${t('categoryPh')}" aria-label="${t('categories')}"><button type="button" class="icon-btn" data-action="cat-remove" aria-label="${t('remove')}" title="${t('remove')}">${svg(I.trash, 16)}</button></li>`;
-
-// tick recipes for one book (category key '_' = without category)
-function pick(bookId, catKey) {
-  const b = S.book(bookId);
-  if (!b) return notFound();
-  const cat = catKey === '_' || !catKey ? '' : catKey;
-  return `<header class="page-head">
-      <div><p class="muted">${t('pickFor')}</p><h1>${placeLabel(b, cat)}</h1></div>
-      <a class="btn primary small" href="#/b/${encodeURIComponent(bookId)}">${t('done')}</a>
-    </header>
-    <label class="search">${svg(I.search, 18)}<input id="pick-search" type="search" placeholder="${t('searchPlaceholder')}" aria-label="${t('searchLabel')}" value="${esc(ui.pickQuery)}"></label>
-    <div class="row pick-tools"><button class="link-btn" data-action="pick-all" data-book="${esc(bookId)}" data-cat="${esc(cat)}">${t('selectAll')}</button><button class="link-btn" data-action="pick-none" data-book="${esc(bookId)}" data-cat="${esc(cat)}">${t('selectNone')}</button></div>
-    <ul class="check-list card-box" id="pick-list">${pickRows(bookId, cat)}</ul>`;
-}
-
-function pickRows(bookId, cat) {
-  const q = ui.pickQuery.trim().toLowerCase();
-  return S.recipes().filter((r) => !q || r.title.toLowerCase().includes(q)).map((r) => {
-    const on = (r.places || []).some((p) => p.book === bookId && p.cat === cat);
-    return `<li><label class="check-line"><input type="checkbox" data-place-recipe="${esc(r.id)}" data-place-book="${esc(bookId)}" data-place-cat="${esc(cat)}"${on ? ' checked' : ''}>
-      <span class="sug-thumb small" style="background:${tint(r.id)}">${photo(r)}</span><span>${esc(r.title)}</span></label></li>`;
-  }).join('') || `<li class="muted pad">${t('noMatch')}</li>`;
-}
+const catRow = (id, title) => `<li class="cat-row"><span class="field-x"><input data-cat-id="${esc(id)}" value="${esc(title)}" placeholder="${t('categoryPh')}" aria-label="${t('categories')}">${removeBtn.replace('ing-remove', 'cat-remove')}</span></li>`;
 
 // tick books/categories for one recipe
 function place(recipeId) {
@@ -314,7 +297,7 @@ function detail(id) {
   const confirm = ui.confirmDelete === id;
   return `<article class="recipe">
     <div class="hero" style="background:${tint(r.id)}">${BOWL}${photo(r)}
-      <a class="float-btn left" href="#/" aria-label="${t('back')}" title="${t('back')}">${svg(I.back)}</a>
+      <a class="float-btn left" href="${esc(ui.backTo || '#/')}" aria-label="${t('back')}" title="${t('back')}">${svg(I.back)}</a>
       <label class="float-btn bottom" title="${r.photo ? t('photoChange') : t('photoAdd')}">${svg(I.camera, 16)}<span>${r.photo ? t('photoChange') : t('photoAdd')}</span><input type="file" id="photo-file" data-id="${esc(id)}" accept="image/*" hidden></label>
       ${r.photo ? `<button class="float-btn bottom-left" data-action="photo-remove" data-id="${esc(id)}" aria-label="${t('photoRemove')}" title="${t('photoRemove')}">${svg(I.trash, 16)}</button>` : ''}
       ${r.sourceUrl ? `<a class="float-btn right" href="${esc(safeUrl(r.sourceUrl))}" target="_blank" rel="noopener noreferrer">${svg(src === 'Web' ? I.link : I.play, 14)}${esc(src)}</a>` : ''}
@@ -322,8 +305,7 @@ function detail(id) {
     <div class="sheet">
       <h1>${esc(r.title)}</h1>
       <div class="chips static">${r.time ? `<span class="chip on-p1">${svg(I.clock, 14)}${esc(r.time)}</span>` : ''}${(r.tags || []).map((g) => `<span class="chip on-p2">${esc(g)}</span>`).join('')}</div>
-      <div class="places">${(r.places || []).map((p) => { const b = S.book(p.book); return b ? `<a class="place-chip" href="#/b/${encodeURIComponent(b.id)}"><span class="dot" style="${bookStyle(b)}"></span>${placeLabel(b, p.cat)}</a>` : ''; }).join('')}
-        <a class="place-chip add" href="#/place/${encodeURIComponent(id)}">${svg(I.book, 14)}${t('toBook')}</a></div>
+      ${placeChips(r)}
       <div class="section-head">
         <h2>${t('ingredients')}</h2>
         <div class="stepper" role="group" aria-label="${t('servings')}">
@@ -354,6 +336,13 @@ function detail(id) {
       </div>
     </div>
   </article>`;
+}
+
+// where the recipe sits; every chip opens the book/category picker. Not placed yet → one "add" chip.
+function placeChips(r) {
+  const to = `#/place/${encodeURIComponent(r.id)}`;
+  const chips = (r.places || []).map((p) => { const b = S.book(p.book); return b ? `<a class="place-chip" href="${to}" title="${t('editPlaces')}"><span class="dot" style="${bookStyle(b)}"></span>${placeLabel(b, p.cat)}</a>` : ''; }).join('');
+  return `<div class="places">${chips || `<a class="place-chip add" href="${to}">${svg(I.book, 14)}${t('toBook')}</a>`}</div>`;
 }
 
 const safeUrl = (u) => (/^https?:\/\//i.test(u) ? u : '#');
@@ -595,8 +584,6 @@ app.addEventListener('click', (e) => {
     case 'delete-book':
       if (ui.confirmDelete === 'book:' + id) { ui.confirmDelete = null; S.deleteBook(id); location.hash = '#/'; toast(t('bookDeleted')); } else { ui.confirmDelete = 'book:' + id; render(); }
       break;
-    case 'pick-all': case 'pick-none':
-      for (const box of app.querySelectorAll('#pick-list input[data-place-recipe]')) if (box.checked !== (act === 'pick-all')) S.togglePlace(box.dataset.placeRecipe, el.dataset.book, el.dataset.cat);
       break;
   }
 });
@@ -604,12 +591,6 @@ app.addEventListener('click', (e) => {
 app.addEventListener('input', (e) => {
   if (e.target.closest('#ing-list')) growIngList();
   if (e.target.matches('#step-list textarea')) fit(e.target);
-  if (e.target.id === 'pick-search') {
-    ui.pickQuery = e.target.value;
-    const r = route();
-    document.getElementById('pick-list').innerHTML = pickRows(r.id, r.extra === '_' || !r.extra ? '' : r.extra);
-    hydratePhotos();
-  }
   if (e.target.id === 'search') {
     ui.query = e.target.value;
     document.getElementById('grid').innerHTML = cards();
@@ -849,13 +830,16 @@ async function exportPdf(r) {
 
 S.subscribe(() => {
   if (app.querySelector('form[data-form=recipe], form[data-form=book]')) return; // a sync while typing would otherwise reset the form
-  if (app.querySelector('#pick-list, .place-book')) return; // tick lists: the checkbox already shows the change, a redraw would steal fast clicks
+  if (app.querySelector('.place-book')) return; // tick lists: the checkbox already shows the change, a redraw would steal fast clicks
   render();
 });
-addEventListener('hashchange', () => {
+addEventListener('hashchange', (e) => {
+  // remember where a recipe was opened from (book + category, cook, list), so its back button returns there;
+  // edit and the book picker are steps inside the recipe and keep the old target
+  const from = new URL(e.oldURL).hash || '#/';
+  if (location.hash.startsWith('#/r/') && !/^#\/(r|edit|place)\//.test(from)) ui.backTo = /^#\/?(b\/|kochen|$)/.test(from) ? from : '#/';
   ui.confirmDelete = null;
   if (!/^#\/(new|edit)/.test(location.hash)) ui.pendingPhoto = null;
-  if (!location.hash.startsWith('#/pick')) ui.pickQuery = '';
   render();
   scrollTo(0, 0);
 });
