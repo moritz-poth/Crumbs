@@ -1,6 +1,6 @@
 // Offline support: online the app always loads fresh files (cheap revalidation, 304 when unchanged),
 // offline it falls back to the copy cached here. Bump VERSION with every release.
-const VERSION = 'crumbs-0.7.2';
+const VERSION = 'crumbs-0.7.3';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'js/core.js', 'js/store.js', 'js/github.js', 'js/i18n.js', 'js/sample.js', 'js/pdf.js',
   'site.webmanifest', 'icons/favicon.svg', 'icons/favicon.ico', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png',

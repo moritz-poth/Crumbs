@@ -4,7 +4,7 @@ import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, pa
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.7.2';
+export const VERSION = '0.7.3';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, pickQuery: '' };
 
@@ -82,13 +82,14 @@ function unitSelect(unit) {
       ${UNIT_GROUPS.map(([g, list]) => `<optgroup label="${t('unitGroup_' + g)}">${list.map((x) => `<option${x === u ? ' selected' : ''}>${esc(x)}</option>`).join('')}</optgroup>`).join('')}
     </select>`;
 }
-const removeBtn = `<button type="button" class="ing-x" data-action="ing-remove" aria-label="${t('remove')}" title="${t('remove')}">${svg(I.x, 16)}</button>`;
+// the × sits inside the first field (like the clear button of iOS search fields), so every row uses the full width
+const removeBtn = `<button type="button" class="ing-x" data-action="ing-remove" aria-label="${t('remove')}" title="${t('remove')}"><span>${svg(I.x, 10, 'stroke-width="3"')}</span></button>`;
 const ingRow = (i = {}) => `<li class="ing-row">
-    <input data-f="name" value="${esc(i.name || '')}" placeholder="${t('fIngName')}" aria-label="${t('fIngName')}" autocomplete="off">
+    <span class="field-x"><input data-f="name" value="${esc(i.name || '')}" placeholder="${t('fIngName')}" aria-label="${t('fIngName')}" autocomplete="off">${removeBtn}</span>
     ${unitSelect(i.unit)}
     <input data-f="amount" value="${esc(formatAmount(i.amount))}" placeholder="${t('fAmount')}" aria-label="${t('fAmount')}" inputmode="decimal" autocomplete="off">
-    ${removeBtn}</li>`;
-const groupRow = (title = '') => `<li class="ing-row group"><input data-f="group" value="${esc(title)}" placeholder="${t('fGroupPh')}" aria-label="${t('fGroup')}" autocomplete="off">${removeBtn}</li>`;
+    </li>`;
+const groupRow = (title = '') => `<li class="ing-row group"><span class="field-x"><input data-f="group" value="${esc(title)}" placeholder="${t('fGroupPh')}" aria-label="${t('fGroup')}" autocomplete="off">${removeBtn}</span></li>`;
 
 function ingEditor(ingredients) {
   const rows = (ingredients || []).map((i, n, all) => (i.group && i.group !== (all[n - 1] || {}).group ? groupRow(i.group) : '') + ingRow(i));
@@ -107,7 +108,7 @@ function growIngList() {
 }
 
 // steps: one numbered two-line field each; Enter confirms and opens the next one
-const stepRow = (text = '') => `<li class="step-row"><textarea data-f="step" rows="2" placeholder="${t('fStepPh')}" aria-label="${t('fStep')}">${esc(text)}</textarea>${removeBtn.replace('ing-remove', 'step-remove')}</li>`;
+const stepRow = (text = '') => `<li class="step-row"><span class="field-x"><textarea data-f="step" rows="2" placeholder="${t('fStepPh')}" aria-label="${t('fStep')}">${esc(text)}</textarea>${removeBtn.replace('ing-remove', 'step-remove')}</span></li>`;
 function addStep(after) {
   const list = document.getElementById('step-list');
   const empty = [...list.querySelectorAll('textarea')].find((x) => !x.value.trim());

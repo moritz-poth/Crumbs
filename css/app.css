@@ -285,14 +285,20 @@ img.photo.loaded { opacity: 1; }
 /* ingredient rows in the recipe form: product · unit · amount · remove */
 .form-ings { display: grid; gap: 8px; }
 #ing-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.ing-row { display: grid; grid-template-columns: minmax(0, 1fr) 86px 76px 32px; gap: 6px; align-items: center; }
-.ing-row.group { grid-template-columns: minmax(0, 1fr) 32px; margin-top: 8px; }
+.ing-row { display: grid; grid-template-columns: minmax(0, 1fr) 86px 76px; gap: 6px; align-items: center; }
+.ing-row.group { grid-template-columns: minmax(0, 1fr); margin-top: 8px; }
 .ing-row.group input { font-weight: 700; }
 .ing-row input, .ing-row select { width: 100%; min-width: 0; margin: 0; }
 .ing-row [data-f=amount] { text-align: right; }
-.ing-x { width: 32px; height: 32px; border: 0; border-radius: 16px; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.ing-x:hover { background: var(--p1); }
-#ing-list > .ing-row:last-child:not(.group) .ing-x { visibility: hidden; }
+.field-x { position: relative; display: block; min-width: 0; }
+.field-x input, .field-x textarea { padding-right: 38px !important; }
+/* round grey clear button inside the field; the tap area is larger than the dot */
+.ing-x { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; background: transparent; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.ing-x > span { width: 20px; height: 20px; border-radius: 10px; background: var(--ring); color: var(--surface); display: inline-flex; align-items: center; justify-content: center; }
+.ing-x:hover > span { background: var(--muted); }
+.step-row .ing-x { top: 6px; transform: none; }
+#ing-list > .ing-row:last-child:not(.group) .ing-x { display: none; }
+#ing-list > .ing-row:last-child:not(.group) .field-x input { padding-right: 10px !important; }
 .form-ings > .btn { justify-self: start; }
 .form select {
   appearance: none; -webkit-appearance: none; border: 1px solid var(--line); border-radius: 14px; padding: 11px 24px 11px 10px; font: inherit; font-size: 16px; color: var(--text);
@@ -303,8 +309,7 @@ img.photo.loaded { opacity: 1; }
 .form-steps { display: grid; gap: 8px; }
 #step-list { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; gap: 8px; }
 #step-list:empty { display: none; }
-.step-row { counter-increment: s; display: grid; grid-template-columns: 30px minmax(0, 1fr) 32px; gap: 8px; align-items: start; }
+.step-row { counter-increment: s; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; align-items: start; }
 .step-row::before { content: counter(s); width: 30px; height: 30px; margin-top: 9px; border-radius: 15px; background: var(--p1); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
 .step-row textarea { resize: none; line-height: 1.4; }
-.step-row .ing-x { margin-top: 8px; }
 .form-steps > .btn { justify-self: start; }
