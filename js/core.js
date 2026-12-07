@@ -6,10 +6,34 @@ export const now = () => new Date().toISOString();
 export const emptyData = () => ({ version: 1, recipes: [], books: [], pantry: [], shopping: [], staples: { list: DEFAULT_STAPLES.slice(), updatedAt: '' } });
 export const DEFAULT_STAPLES = ['Salz', 'Pfeffer', 'Öl', 'Olivenöl', 'Wasser', 'Zucker'];
 
-const UNITS = ['g', 'gramm', 'kg', 'kilo', 'mg', 'ml', 'milliliter', 'l', 'liter', 'cl', 'dl', 'el', 'tl', 'msp', 'prise', 'prisen', 'bund', 'stück', 'stk', 'dose', 'dosen',
-  'packung', 'packungen', 'pck', 'pkg', 'becher', 'zehe', 'zehen', 'scheibe', 'scheiben', 'handvoll', 'tasse', 'tassen', 'glas',
-  'cup', 'cups', 'tbsp', 'tsp', 'oz', 'lb'];
+// the units offered in the recipe form, in the order of the dropdown (metric, spoons, pieces, US)
+export const UNIT_GROUPS = [
+  ['metric', ['g', 'kg', 'mg', 'ml', 'cl', 'dl', 'l']],
+  ['spoons', ['TL', 'EL', 'Msp.', 'Prise', 'Tropfen', 'Spritzer']],
+  ['pieces', ['Stk.', 'Zehe', 'Scheibe', 'Bund', 'Zweig', 'Blatt', 'Stange', 'Handvoll', 'Würfel', 'Dose', 'Pck.', 'Becher', 'Glas', 'Tasse']],
+  ['us', ['cup', 'tbsp', 'tsp', 'fl oz', 'oz', 'lb', 'pt', 'qt', 'stick', 'pinch', 'dash']],
+];
+const UNIT_ALIAS = {
+  gramm: 'g', gr: 'g', kilo: 'kg', kilogramm: 'kg', milliliter: 'ml', liter: 'l', el: 'EL', essl: 'EL', esslöffel: 'EL', tl: 'TL', teel: 'TL', teelöffel: 'TL',
+  msp: 'Msp.', messerspitze: 'Msp.', prisen: 'Prise', tropfen: 'Tropfen', spritzer: 'Spritzer', stück: 'Stk.', stk: 'Stk.', st: 'Stk.',
+  zehen: 'Zehe', scheiben: 'Scheibe', bünde: 'Bund', zweige: 'Zweig', blätter: 'Blatt', stangen: 'Stange', dosen: 'Dose',
+  packung: 'Pck.', packungen: 'Pck.', pck: 'Pck.', pkg: 'Pck.', päckchen: 'Pck.', tassen: 'Tasse', gläser: 'Glas',
+  cups: 'cup', tablespoon: 'tbsp', tablespoons: 'tbsp', teaspoon: 'tsp', teaspoons: 'tsp', ounce: 'oz', ounces: 'oz', pound: 'lb', pounds: 'lb', lbs: 'lb',
+  pint: 'pt', pints: 'pt', quart: 'qt', quarts: 'qt', sticks: 'stick',
+};
+for (const [, list] of UNIT_GROUPS) for (const u of list) UNIT_ALIAS[u.toLowerCase().replace(/\.$/, '')] = u;
+// "el", "Esslöffel", "Stück" → "EL", "EL", "Stk."; unknown units stay as written
+export const normalizeUnit = (u) => UNIT_ALIAS[String(u ?? '').trim().toLowerCase().replace(/\.$/, '')] || String(u ?? '').trim();
 const FRACTIONS = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
+
+// amount field of the form: "500", "0,5", "1/2", "2 1/2", "1½", "½" → number; empty or unreadable → null
+export function parseAmount(text) {
+  const s = String(text ?? '').trim();
+  let m;
+  if ((m = s.match(/^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/)) && Number(m[3])) return Number(m[1] || 0) + Number(m[2]) / Number(m[3]);
+  if ((m = s.match(/^(\d+(?:[.,]\d+)?)?\s*([½¼¾⅓⅔⅛])?$/)) && (m[1] || m[2])) return Number((m[1] || '0').replace(',', '.')) + (m[2] ? FRACTIONS[m[2]] : 0);
+  return null;
+}
 
 // "400 ml Kokosmilch" → { amount: 400, unit: 'ml', name: 'Kokosmilch' }; accepts "1/2", "1,5", "1½", "½", bullets.
 export function parseIngredient(line) {
@@ -27,8 +51,8 @@ export function parseIngredient(line) {
   if (m) s = s.slice(m[0].length);
   let unit = '';
   const u = s.match(/^([A-Za-zÄÖÜäöüß]+)\.?(\s+|$)/);
-  if (amount !== null && u && UNITS.includes(u[1].toLowerCase())) {
-    unit = u[1];
+  if (amount !== null && u && UNIT_ALIAS[u[1].toLowerCase()]) {
+    unit = normalizeUnit(u[1]);
     s = s.slice(u[0].length);
   }
   const name = s.trim();
@@ -46,8 +70,11 @@ export function formatAmount(n) {
   return (n < 10 ? n.toFixed(1) : String(Math.round(n))).replace('.', ',');
 }
 
-export const formatIngredient = (ing, factor = 1) =>
-  [ing.amount !== null && ing.amount !== undefined ? formatAmount(ing.amount * factor) : '', ing.unit || ''].filter(Boolean).join(' ');
+// "500 g", "2 Stk." – an amount without unit counts pieces
+export function formatIngredient(ing, factor = 1) {
+  const has = ing.amount !== null && ing.amount !== undefined;
+  return [has ? formatAmount(ing.amount * factor) : '', normalizeUnit(ing.unit) || (has ? 'Stk.' : '')].filter(Boolean).join(' ');
+}
 
 // --- matching "what can I cook" ---
 

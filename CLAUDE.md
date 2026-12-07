@@ -23,3 +23,6 @@ deletions are tombstones (`deleted: true`).
 - Sending: `makeShare`/`unpackShare` in `core.js`. File = JSON `{ kind: 'share', recipes, books, photos: { path: dataURL } }`.
   The receiver gets fresh ids (copies, never overwrites own data); photos are re-encoded through a canvas and uploaded
   only if sync is set up. Links were ruled out: on iOS they open Safari, whose storage is not the home-screen app's.
+- Recipe form: ingredients as rows (product · unit dropdown from `UNIT_GROUPS` · amount via `parseAmount`), the empty
+  last row grows a new one while typing; group rows keep `group`. An amount without unit is saved/shown as "Stk.".
+  Units are normalized with `normalizeUnit` ("el" → "EL"). Steps: one numbered field each, Enter confirms and opens the next.

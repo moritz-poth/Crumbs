@@ -1,10 +1,10 @@
 import * as S from './store.js';
 import { t } from './i18n.js';
-import { checkRecipe, suggest, formatIngredient, parseIngredient, sourceLabel, recipesIn, BOOK_COLORS, makeShare, unpackShare } from './core.js';
+import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, parseAmount, UNIT_GROUPS, sourceLabel, recipesIn, BOOK_COLORS, makeShare, unpackShare } from './core.js';
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.6.0';
+export const VERSION = '0.7.0';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, pickQuery: '' };
 
@@ -49,7 +49,11 @@ function render() {
   app.innerHTML = nav(tab) + `<main class="main" id="main">${(views[r.view] || list)(r.id, r.extra)}</main>`;
   if (focused) document.getElementById(focused)?.focus();
   hydratePhotos();
+  app.querySelectorAll('#step-list textarea').forEach(fit);
 }
+
+// a step field grows with its text (at least two lines)
+function fit(el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px`; }
 
 function redrawPhotoField() {
   const box = app.querySelector('.form-photo');
@@ -68,15 +72,60 @@ function hydratePhotos() {
   }
 }
 
-// "Für die Sauce:" starts a group; every other line is an ingredient of the current group
-function parseIngredientLines(text) {
+// ---------- ingredient rows in the recipe form: product · unit · amount; a group row starts a section ----------
+function unitSelect(unit) {
+  const u = normalizeUnit(unit);
+  const known = UNIT_GROUPS.some(([, list]) => list.includes(u));
+  return `<select data-f="unit" aria-label="${t('fUnit')}">
+      <option value=""${u ? '' : ' selected'}>${t('unitNone')}</option>
+      ${u && !known ? `<option selected>${esc(u)}</option>` : ''}
+      ${UNIT_GROUPS.map(([g, list]) => `<optgroup label="${t('unitGroup_' + g)}">${list.map((x) => `<option${x === u ? ' selected' : ''}>${esc(x)}</option>`).join('')}</optgroup>`).join('')}
+    </select>`;
+}
+const removeBtn = `<button type="button" class="ing-x" data-action="ing-remove" aria-label="${t('remove')}" title="${t('remove')}">${svg(I.x, 16)}</button>`;
+const ingRow = (i = {}) => `<li class="ing-row">
+    <input data-f="name" value="${esc(i.name || '')}" placeholder="${t('fIngName')}" aria-label="${t('fIngName')}" autocomplete="off">
+    ${unitSelect(i.unit)}
+    <input data-f="amount" value="${esc(formatAmount(i.amount))}" placeholder="${t('fAmount')}" aria-label="${t('fAmount')}" inputmode="decimal" autocomplete="off">
+    ${removeBtn}</li>`;
+const groupRow = (title = '') => `<li class="ing-row group"><input data-f="group" value="${esc(title)}" placeholder="${t('fGroupPh')}" aria-label="${t('fGroup')}" autocomplete="off">${removeBtn}</li>`;
+
+function ingEditor(ingredients) {
+  const rows = (ingredients || []).map((i, n, all) => (i.group && i.group !== (all[n - 1] || {}).group ? groupRow(i.group) : '') + ingRow(i));
+  return `<div class="form-ings"><span class="form-label">${t('fIngredients')}</span>
+      <ul id="ing-list">${rows.join('')}${ingRow()}</ul>
+      <button type="button" class="btn small" data-action="ing-group">${svg(I.plus, 16)}${t('addGroup')}</button>
+    </div>`;
+}
+
+const rowEmpty = (li) => [...li.querySelectorAll('input, select')].every((x) => !x.value.trim());
+// typing into the last (empty) row adds the next one
+function growIngList() {
+  const list = document.getElementById('ing-list');
+  const last = list && list.lastElementChild;
+  if (last && (last.classList.contains('group') || !rowEmpty(last))) last.insertAdjacentHTML('afterend', ingRow());
+}
+
+// steps: one numbered two-line field each; Enter confirms and opens the next one
+const stepRow = (text = '') => `<li class="step-row"><textarea data-f="step" rows="2" placeholder="${t('fStepPh')}" aria-label="${t('fStep')}">${esc(text)}</textarea>${removeBtn.replace('ing-remove', 'step-remove')}</li>`;
+function addStep(after) {
+  const list = document.getElementById('step-list');
+  const empty = [...list.querySelectorAll('textarea')].find((x) => !x.value.trim());
+  if (empty) { empty.focus(); return; } // never two empty fields
+  if (after) after.insertAdjacentHTML('afterend', stepRow()); else list.insertAdjacentHTML('beforeend', stepRow());
+  (after ? after.nextElementSibling : list.lastElementChild).querySelector('textarea').focus();
+}
+
+function readIngList(form) {
   let group = '';
   const out = [];
-  for (const line of String(text).split('\n').map((x) => x.trim()).filter(Boolean)) {
-    const g = line.match(/^(.+):$/);
-    if (g && !/^\d/.test(line)) { group = g[1].trim(); continue; }
-    const ing = parseIngredient(line);
-    if (ing) out.push(group ? { ...ing, group } : ing);
+  for (const li of form.querySelectorAll('#ing-list .ing-row')) {
+    const f = (k) => (li.querySelector(`[data-f=${k}]`) || {}).value?.trim() || '';
+    if (li.classList.contains('group')) { group = f('group'); continue; }
+    if (!f('name')) continue;
+    const amount = parseAmount(f('amount'));
+    // an amount without unit counts pieces
+    out.push({ amount, unit: f('unit') || (amount !== null ? 'Stk.' : ''), name: f('name'), ...(group ? { group } : {}) });
   }
   return out;
 }
@@ -157,7 +206,7 @@ function booksRow(all) {
         ${list_.map((b) => `<a class="book-card" href="#/b/${encodeURIComponent(b.id)}">
           <span class="book" style="${bookStyle(b)}"><span class="book-title">${esc(b.title)}</span></span>
           <span class="book-meta">${t('recipeCount', recipesIn(all, b).length)}</span></a>`).join('')}
-        ${list_.length ? '' : `<a class="book-card" href="#/bnew"><span class="book new">${svg(I.plus, 26)}<span class="book-title">${t('newBook')}</span></span><span class="book-meta">${t('booksHint')}</span></a>`}
+        ${list_.length ? '' : `<a class="book-card" href="#/bnew"><span class="book new">${svg(I.plus, 26)}<span class="book-title">${t('newBook')}</span></span></a>`}
       </div>
     </section>`;
 }
@@ -333,9 +382,6 @@ function edit(id) {
   const r = id ? S.recipe(id) : null;
   if (id && !r) return notFound();
   const v = r || { title: '', time: '', servings: 2, tags: [], sourceUrl: '', ingredients: [], steps: [], notes: '' };
-  // groups appear as their own line ending in a colon, e.g. "Für die Sauce:"
-  const ingText = (v.ingredients || []).map((i, n, all) => (i.group && i.group !== (all[n - 1] || {}).group ? `${i.group}:\n` : '')
-    + [formatIngredient(i), i.name].filter(Boolean).join(' ')).join('\n');
   return `<form class="form" data-form="recipe" data-id="${esc(id || '')}">
     <header class="page-head"><h1>${r ? t('editRecipe') : t('newRecipe')}</h1></header>
     <label>${t('fTitle')}<input name="title" required value="${esc(v.title)}" placeholder="${t('fTitlePh')}"></label>
@@ -346,8 +392,11 @@ function edit(id) {
     </div>
     <label>${t('fTags')}<input name="tags" value="${esc((v.tags || []).join(', '))}" placeholder="${t('fTagsPh')}"></label>
     <label>${t('fSource')}<input name="sourceUrl" type="url" value="${esc(v.sourceUrl)}" placeholder="https://…"></label>
-    <label>${t('fIngredients')}<textarea name="ingredients" rows="8" placeholder="${t('fIngredientsPh')}">${esc(ingText)}</textarea><span class="hint">${t('fIngredientsHint')}</span></label>
-    <label>${t('fSteps')}<textarea name="steps" rows="8" placeholder="${t('fStepsPh')}">${esc((v.steps || []).join('\n'))}</textarea><span class="hint">${t('fStepsHint')}</span></label>
+    ${ingEditor(v.ingredients)}
+    <div class="form-steps"><span class="form-label">${t('fSteps')}</span>
+      <ol id="step-list">${(v.steps || []).map(stepRow).join('')}</ol>
+      <button type="button" class="btn small" data-action="step-add">${svg(I.plus, 16)}${t('addStep')}</button>
+    </div>
     <label>${t('fNotes')}<textarea name="notes" rows="3">${esc(v.notes)}</textarea></label>
     <div class="row actions">
       <button class="btn primary" type="submit">${t('save')}</button>
@@ -527,6 +576,18 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'cat-remove': el.closest('li').remove(); break;
+    case 'ing-remove': el.closest('li').remove(); growIngList(); break;
+    case 'step-add': addStep(); break;
+    case 'step-remove': el.closest('li').remove(); break;
+    case 'ing-group': {
+      // the new section goes before the empty last row, so the next ingredient lands under it
+      const list = document.getElementById('ing-list');
+      const last = list.lastElementChild;
+      if (last && rowEmpty(last)) last.insertAdjacentHTML('beforebegin', groupRow()); else list.insertAdjacentHTML('beforeend', groupRow());
+      growIngList();
+      list.querySelector('.ing-row.group:last-of-type input, .ing-row.group input:placeholder-shown')?.focus();
+      break;
+    }
     case 'delete-book':
       if (ui.confirmDelete === 'book:' + id) { ui.confirmDelete = null; S.deleteBook(id); location.hash = '#/'; toast(t('bookDeleted')); } else { ui.confirmDelete = 'book:' + id; render(); }
       break;
@@ -537,6 +598,8 @@ app.addEventListener('click', (e) => {
 });
 
 app.addEventListener('input', (e) => {
+  if (e.target.closest('#ing-list')) growIngList();
+  if (e.target.matches('#step-list textarea')) fit(e.target);
   if (e.target.id === 'pick-search') {
     ui.pickQuery = e.target.value;
     const r = route();
@@ -551,6 +614,22 @@ app.addEventListener('input', (e) => {
 
 app.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || e.isComposing) return;
+  // Enter in a step confirms it and opens the next one (Shift+Enter still makes a line break)
+  const step = e.target.closest && e.target.closest('#step-list .step-row');
+  if (step) {
+    if (e.shiftKey) return;
+    e.preventDefault();
+    if (e.target.value.trim()) addStep(step);
+    return;
+  }
+  // Enter in an ingredient row jumps to the next row's product instead of saving the form
+  const row = e.target.closest && e.target.closest('#ing-list .ing-row');
+  if (row) {
+    e.preventDefault();
+    growIngList();
+    (row.nextElementSibling || row).querySelector('input')?.focus();
+    return;
+  }
   if (e.target.id === 'pantry-input' && e.target.value.trim()) { S.addPantry(e.target.value); }
   else if (e.target.id === 'shop-input' && e.target.value.trim()) { S.addShoppingText(e.target.value); }
   else return;
@@ -559,6 +638,7 @@ app.addEventListener('keydown', (e) => {
 
 app.addEventListener('change', async (e) => {
   if (e.target.dataset.placeRecipe) { S.togglePlace(e.target.dataset.placeRecipe, e.target.dataset.placeBook, e.target.dataset.placeCat); return; }
+  if (e.target.closest('#ing-list')) growIngList();
   if (e.target.id === 'staples') { S.setStaples(e.target.value); toast(t('saved')); }
   if (e.target.id === 'form-photo' && e.target.files[0]) {
     try {
@@ -602,7 +682,6 @@ app.addEventListener('submit', async (e) => {
   const f = e.target;
   const v = Object.fromEntries(new FormData(f));
   if (f.dataset.form === 'recipe') {
-    const lines = (s) => String(s).split('\n').map((x) => x.trim()).filter(Boolean);
     const id = S.saveRecipe({
       ...(f.dataset.id ? { id: f.dataset.id } : {}),
       title: v.title.trim() || t('untitled'),
@@ -610,8 +689,8 @@ app.addEventListener('submit', async (e) => {
       servings: Math.max(1, Number(v.servings) || 2),
       tags: v.tags.split(',').map((x) => x.trim()).filter(Boolean),
       sourceUrl: v.sourceUrl.trim(),
-      ingredients: parseIngredientLines(v.ingredients),
-      steps: lines(v.steps).map((s) => s.replace(/^\d+[.)]\s*/, '')),
+      ingredients: readIngList(f),
+      steps: [...f.querySelectorAll('#step-list textarea')].map((x) => x.value.trim().replace(/\s*\n\s*/g, ' ')).filter(Boolean),
       notes: v.notes.trim(),
     });
     delete ui.servings[id];

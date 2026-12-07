@@ -12,7 +12,7 @@ test('parseIngredient reads amounts, units and names', () => {
   assert.deepEqual(parseIngredient('- 2 Zwiebeln'), { amount: 2, unit: '', name: 'Zwiebeln' });
   assert.deepEqual(parseIngredient('Salz nach Geschmack'), { amount: null, unit: '', name: 'Salz nach Geschmack' });
   assert.deepEqual(parseIngredient('2-3 Knoblauchzehen'), { amount: 2, unit: '', name: 'Knoblauchzehen' });
-  assert.deepEqual(parseIngredient('2 Liter Hafermilch'), { amount: 2, unit: 'Liter', name: 'Hafermilch' });
+  assert.deepEqual(parseIngredient('2 Liter Hafermilch'), { amount: 2, unit: 'l', name: 'Hafermilch' });
   assert.equal(parseIngredient('   '), null);
 });
 
@@ -153,4 +153,14 @@ test('share: book category round trip gets fresh ids, keeps places, drops bad ph
   assert.deepEqual(unpackShare(share).photos, {});
   assert.equal(unpackShare({ recipes: [] }), null); // a backup is no share
   assert.equal(makeShare([r]).recipes[0].places.length, 0); // single recipe: no places
+});
+
+test('units are normalized, amounts parsed, pieces get "Stk."', async () => {
+  const { normalizeUnit, parseAmount, formatIngredient } = await import('../js/core.js');
+  assert.deepEqual(['el', 'Esslöffel', 'Stück', 'gramm', 'cups', 'Prisen', 'Msp', 'fl oz', 'Schuss'].map(normalizeUnit), ['EL', 'EL', 'Stk.', 'g', 'cup', 'Prise', 'Msp.', 'fl oz', 'Schuss']);
+  assert.deepEqual(['500', '0,5', '1/2', '1½', '½', '', 'etwas', '2 1/2'].map(parseAmount), [500, 0.5, 0.5, 1.5, 0.5, null, null, 2.5]);
+  assert.equal(formatIngredient({ amount: 2, unit: '', name: 'Eier' }), '2 Stk.');
+  assert.equal(formatIngredient({ amount: null, unit: '', name: 'Salz' }), '');
+  assert.equal(formatIngredient({ amount: 1, unit: 'el', name: 'Öl' }, 2), '2 EL');
+  assert.deepEqual(parseIngredient('2 Esslöffel Zucker'), { amount: 2, unit: 'EL', name: 'Zucker' });
 });
