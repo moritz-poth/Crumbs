@@ -4,7 +4,7 @@ import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, pa
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.9.0';
+export const VERSION = '0.9.1';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/' };
 
@@ -51,6 +51,8 @@ function render() {
   setTopColor(r);
   hydratePhotos();
   app.querySelectorAll('#step-list textarea').forEach(fit);
+  // no Safari AutoFill: in the Mac web app it asks for the login keychain on every text field
+  app.querySelectorAll('input:not([autocomplete]), textarea:not([autocomplete])').forEach((x) => x.setAttribute('autocomplete', 'off'));
 }
 
 // iOS paints the status-bar area in the theme colour: match it to what is at the top of the page
