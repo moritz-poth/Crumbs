@@ -4,7 +4,7 @@ import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, pa
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.7.0';
+export const VERSION = '0.7.1';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, pickQuery: '' };
 
@@ -366,15 +366,18 @@ function photoField(r) {
   const pending = ui.pendingPhoto;
   const has = pending instanceof Blob || (pending !== 'remove' && r && r.photo);
   const img = pending instanceof Blob ? `<img class="photo loaded" src="${esc(ui.pendingPhotoUrl)}" alt="">` : pending !== 'remove' && r ? photo(r) : '';
+  // the placeholder bowl itself is the button: tap it to pick a photo
+  const label = has ? t('photoChange') : t('photoAdd');
+  const box = `${BOWL}${img}<span class="photo-badge">${svg(I.camera, 16)}${has ? '' : `<span>${label}</span>`}</span>`;
   return `<div class="form-photo">
       <span class="form-label">${t('fPhoto')}</span>
-      <div class="form-photo-row">
-        <div class="form-photo-box" id="form-photo-box" style="background:${tint(r ? r.id : 'new')}">${BOWL}${img}</div>
-        ${canSync ? `<div class="row">
-          <label class="btn small">${svg(I.camera, 16)}${has ? t('photoChange') : t('photoAdd')}<input type="file" id="form-photo" accept="image/*" hidden></label>
-          ${has ? `<button type="button" class="btn small" data-action="form-photo-remove">${svg(I.trash, 16)}${t('photoRemove')}</button>` : ''}
-        </div>` : `<p class="hint">${t('photoNeedsSync')}</p>`}
+      <div class="form-photo-wrap">
+        ${canSync
+          ? `<label class="form-photo-box" id="form-photo-box" style="background:${tint(r ? r.id : 'new')}" title="${label}">${box}<input type="file" id="form-photo" accept="image/*" aria-label="${label}" hidden></label>`
+          : `<div class="form-photo-box off" id="form-photo-box" style="background:${tint(r ? r.id : 'new')}">${BOWL}${img}</div>`}
+        ${canSync && has ? `<button type="button" class="photo-x" data-action="form-photo-remove" aria-label="${t('photoRemove')}" title="${t('photoRemove')}">${svg(I.trash, 16)}</button>` : ''}
       </div>
+      ${canSync ? '' : `<p class="hint">${t('photoNeedsSync')}</p>`}
     </div>`;
 }
 
