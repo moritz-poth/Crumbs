@@ -4,7 +4,7 @@ import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, pa
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.8.4';
+export const VERSION = '0.8.5';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/' };
 
@@ -48,8 +48,19 @@ function render() {
   const tab = { kochen: 'kochen', einkauf: 'einkauf', einstellungen: 'einstellungen' }[r.view] || 'list';
   app.innerHTML = nav(tab) + `<main class="main" id="main">${(views[r.view] || list)(r.id, r.extra)}</main>`;
   if (focused) document.getElementById(focused)?.focus();
+  setTopColor(r);
   hydratePhotos();
   app.querySelectorAll('#step-list textarea').forEach(fit);
+}
+
+// iOS paints the status-bar area in the theme colour: match it to what is at the top of the page
+// (book colour, recipe header), so the bar and its blur blend in instead of a light band over a dark header
+function setTopColor(r) {
+  const b = r.view === 'b' && S.book(r.id);
+  const rec = r.view === 'r' && S.recipe(r.id);
+  const color = b ? bookPalette(b.color).bg : rec ? (tint(rec.id) === 'var(--p2)' ? '#DDD3DA' : '#E6D5CF') : '#F2E9E4';
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', color);
+  document.documentElement.style.setProperty('--top', color);
 }
 
 // a step field grows with its text (at least two lines)
