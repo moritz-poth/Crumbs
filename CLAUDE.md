@@ -17,3 +17,6 @@ deletions are tombstones (`deleted: true`).
 - Video analyzer (~/Documents/GitHub/VideoAnalyzer, `to_crumbs`) writes recipes with id `va-<video id>`,
   ingredients as `{ text, group }` (parsed by `normalizeImport`) and photos to `photos/va-<id>.jpg` in the data repo.
   Photos load via the contents API with the token and are cached in Cache Storage `crumbs-photos`.
+- PDF export: `js/pdf.js` writes the PDF itself (Helvetica/WinAnsi, JPEG photo cut to 8:5, columns flow onto
+  further pages); `window.print()` is not used because it fails in iOS home-screen apps. Widths come from canvas
+  `measureText` (Arial = Helvetica metrics). Delivery via `saveFile()`: share sheet on touch devices, download on the Mac.

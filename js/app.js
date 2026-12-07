@@ -2,8 +2,9 @@ import * as S from './store.js';
 import { t } from './i18n.js';
 import { checkRecipe, suggest, formatIngredient, parseIngredient, sourceLabel, recipesIn, BOOK_COLORS } from './core.js';
 import { SAMPLES } from './sample.js';
+import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, pickQuery: '' };
 
@@ -25,6 +26,7 @@ const I = {
   play: '<path d="M7 4v16l13-8z" fill="currentColor" stroke="none"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  file: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>',
   link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
 };
 // the app's own motif: ink bowl, used as photo placeholder
@@ -292,6 +294,7 @@ function detail(id) {
       ${r.notes ? `<h2>${t('notes')}</h2><p class="notes">${esc(r.notes)}</p>` : ''}
       <div class="row actions">
         <a class="btn" href="#/edit/${encodeURIComponent(id)}">${t('edit')}</a>
+        <button class="btn" data-action="pdf" data-id="${esc(id)}">${svg(I.file, 16)}${t('pdf')}</button>
         <button class="btn${confirm ? ' danger' : ''}" data-action="delete" data-id="${esc(id)}">${confirm ? t('confirmDelete') : t('delete')}</button>
       </div>
     </div>
@@ -441,7 +444,7 @@ function settings() {
 
 // ---------- toast (floating note, never shifts content) ----------
 let toastTimer;
-function toast(msg, ms = 3000) {
+function toast(msg, ms = 3000, action = null) {
   let el = document.getElementById('toast');
   if (!el) {
     el = document.createElement('div');
@@ -449,9 +452,10 @@ function toast(msg, ms = 3000) {
     el.setAttribute('role', 'status');
     document.body.append(el);
   }
-  el.innerHTML = `<span>${esc(msg)}</span><button aria-label="${t('close')}" title="${t('close')}">${svg(I.x, 14)}</button>`;
+  el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button class="toast-act">${esc(action[0])}</button>` : ''}<button class="toast-close" aria-label="${t('close')}" title="${t('close')}">${svg(I.x, 14)}</button>`;
   el.className = 'show';
-  el.querySelector('button').onclick = () => (el.className = '');
+  el.querySelector('.toast-close').onclick = () => (el.className = '');
+  if (action) el.querySelector('.toast-act').onclick = () => { el.className = ''; action[1](); };
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (el.className = ''), ms);
 }
@@ -494,6 +498,7 @@ app.addEventListener('click', (e) => {
     case 'sync-now': S.syncNow().then(() => S.sync.state === 'ok' && toast(t('synced'))); break;
     case 'sync-off': S.setSyncConfig(null); toast(t('syncDisconnected')); break;
     case 'export': exportBackup(); break;
+    case 'pdf': exportPdf(S.recipe(id)); break;
     case 'photo-remove': S.removePhoto(id); toast(t('photoRemoved')); break;
     case 'form-photo-remove': ui.pendingPhoto = 'remove'; redrawPhotoField(); break;
     case 'book-cat': ui.bookCat[id] = el.dataset.key === '*' ? undefined : el.dataset.key; render(); break;
@@ -625,19 +630,68 @@ async function shrink(file, max = 1200) {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encode'))), 'image/jpeg', 0.82));
 }
 
-async function exportBackup() {
-  const name = `crumbs-backup-${new Date().toISOString().slice(0, 10)}.json`;
-  const file = new File([S.exportJson()], name, { type: 'application/json' });
-  // on iPhone the share sheet is the way into Files / iCloud Drive; on the Mac a normal download
+// on iPhone the share sheet is the way into Files / iCloud Drive / print; on the Mac a normal download
+async function saveFile(file, done) {
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: name }); return; } catch (err) { if (err.name === 'AbortError') return; }
+    try { await navigator.share({ files: [file], title: file.name }); return; } catch (err) {
+      if (err.name === 'AbortError') return;
+      // Safari only shares right after a tap: after slow work (photo download) ask for one more tap
+      if (err.name === 'NotAllowedError') { toast(t('fileReady'), 15000, [t('share'), () => saveFile(file, done)]); return; }
+    }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(file);
-  a.download = name;
+  a.download = file.name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast(t('exported'));
+  toast(done);
+}
+
+async function exportBackup() {
+  const name = `crumbs-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  saveFile(new File([S.exportJson()], name, { type: 'application/json' }), t('exported'));
+}
+
+// browser font metrics for the PDF's Helvetica (Arial has the same widths)
+let measureCtx;
+function measure(text, bold, size) {
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  measureCtx.font = `${bold ? 'bold ' : ''}100px Helvetica, Arial, sans-serif`;
+  return (measureCtx.measureText(text).width * size) / 100;
+}
+
+// the cover cut to 8:5 and re-encoded as JPEG (any image type works, the PDF embeds JPEG as is)
+async function pdfPhoto(path) {
+  try {
+    const url = path && (await S.photoUrl(path));
+    if (!url) return null;
+    const img = await createImageBitmap(await (await fetch(url)).blob());
+    const sh = Math.min(img.height, img.width / 1.6), sw = sh * 1.6;
+    const w = Math.round(Math.min(1200, sw)), h = Math.round(w / 1.6);
+    const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    canvas.getContext('2d').drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, w, h);
+    img.close();
+    const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.85));
+    return blob && { jpeg: new Uint8Array(await blob.arrayBuffer()), w, h };
+  } catch { return null; } // offline or broken photo: the PDF simply has none
+}
+
+async function exportPdf(r) {
+  if (!r) return;
+  const servings = ui.servings[r.id] || r.servings || 2;
+  const factor = servings / (r.servings || 2);
+  const bytes = recipePdf({
+    title: r.title,
+    meta: [r.time, `${servings} ${servings === 1 ? t('portion1') : t('portionN')}`, ...(r.tags || [])],
+    source: /^https?:\/\//i.test(r.sourceUrl || '') ? r.sourceUrl : '',
+    photo: await pdfPhoto(r.photo),
+    ingredients: (r.ingredients || []).map((i) => ({ group: i.group, amount: formatIngredient(i, factor), name: i.name })),
+    steps: r.steps || [],
+    notes: r.notes || '',
+    labels: { ingredients: t('ingredients'), steps: t('steps'), notes: t('notes'), page: (p, of) => `${p} / ${of}` },
+  }, measure);
+  const name = `${(r.title || 'Rezept').replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 80) || 'Rezept'}.pdf`;
+  saveFile(new File([bytes], name, { type: 'application/pdf' }), t('pdfSaved'));
 }
 
 S.subscribe(() => {

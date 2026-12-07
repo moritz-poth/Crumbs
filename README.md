@@ -15,6 +15,7 @@ Crumbs is a web app (PWA): open it in Safari and add it to the Home Screen (iPho
 - Works offline; optional sync between devices through a private GitHub repo
 - Photos and ingredient groups ("Für die Sauce:") – recipes from the video analyzer arrive with both
 - Export / import of everything as one JSON file
+- A recipe as a PDF (A4, photo, ingredients and steps side by side) – on iPhone through the share sheet
 
 ## Sync between iPhone and Mac
 1. On GitHub create a **private** repository, e.g. `CrumbsData` (empty is fine).
