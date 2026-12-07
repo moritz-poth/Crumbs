@@ -4,9 +4,9 @@ import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, pa
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.9.1';
+export const VERSION = '0.9.2';
 const app = document.getElementById('app');
-const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/' };
+const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/' };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tint = (id) => ([...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % 2 ? 'var(--p2)' : 'var(--p1)');
@@ -15,6 +15,7 @@ const svg = (d, size = 20, extra = '') => `<svg width="${size}" height="${size}"
 const I = {
   book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
   pot: '<path d="M4 10h16v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M2 10h20"/><path d="M9 6c0-1 1-1.5 1-2.5M14 6c0-1 1-1.5 1-2.5"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
   list: '<circle cx="5" cy="7" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="5" cy="17" r="1.4"/><path d="M10 7h10M10 12h10M10 17h10"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -183,9 +184,14 @@ function cards(list_ = filtered()) {
       <div class="thumb" style="background:${tint(r.id)}">${BOWL}${photo(r)}${src ? `<span class="badge-src">${svg(I.play, 10)}${esc(src)}</span>` : ''}</div>
       <div class="card-title">${esc(r.title)}</div>
       ${r.time ? `<div class="meta">${svg(I.clock, 14)}${esc(r.time)}</div>` : ''}
+      ${ui.layout === 'list' && r.tags?.length ? `<div class="meta tags">${esc(r.tags.join(' · '))}</div>` : ''}
     </a>`;
   }).join('');
 }
+// recipes as tiles or as a list; the choice is a setting of this device, not synced
+const gridClass = () => `grid${ui.layout === 'list' ? ' as-list' : ''}`;
+const layoutToggle = () => `<div class="seg" role="group" aria-label="${t('layout')}">${[['grid', I.grid, t('layoutGrid')], ['list', I.list, t('layoutList')]]
+  .map(([k, icon, label]) => `<button class="seg-btn${ui.layout === k ? ' on' : ''}" data-action="layout" data-key="${k}" aria-pressed="${ui.layout === k}" aria-label="${label}" title="${label}">${svg(icon, 18)}</button>`).join('')}</div>`;
 
 function list() {
   const all = S.recipes();
@@ -209,9 +215,9 @@ function list() {
   return header + `
     <label class="search">${svg(I.search, 18)}<input id="search" type="search" placeholder="${t('searchPlaceholder')}" aria-label="${t('searchLabel')}" value="${esc(ui.query)}"></label>
     ${booksRow(all)}
-    <h2 class="all-title" id="grid-title">${gridTitle()}</h2>
+    <div class="section-row all-title"><h2 id="grid-title">${gridTitle()}</h2>${layoutToggle()}</div>
     <div class="chips">${chip('all', t('filterAll'))}${tags.map((g) => chip('tag:' + g, g)).join('')}</div>
-    <div class="grid" id="grid">${cards()}</div>`;
+    <div class="${gridClass()}" id="grid">${cards()}</div>`;
 }
 
 
@@ -258,8 +264,8 @@ function bookView(id) {
       <p>${t('recipeCount', recipesIn(all, b).length)}</p></div>${cover(b)}</div>
     </header>
     <div class="chips">${chip(undefined, t('filterAll'), recipesIn(all, b).length)}${b.categories.map((c) => chip(c.id, c.title, recipesIn(all, b, c.id).length)).join('')}${loose && b.categories.length ? chip('', t('noCategory'), loose) : ''}</div>
-    ${shown.length ? `<div class="row book-actions"><button class="btn small" data-action="send-book" data-id="${esc(id)}">${svg(I.share, 16)}${cat === undefined ? t('sendBook') : t('sendCat')}</button></div>` : ''}
-    ${shown.length ? `<div class="grid">${cards(shown)}</div>` : `<p class="muted">${t('bookEmpty')}</p>`}`;
+    ${shown.length ? `<div class="row book-actions"><button class="btn small" data-action="send-book" data-id="${esc(id)}">${svg(I.share, 16)}${cat === undefined ? t('sendBook') : t('sendCat')}</button>${layoutToggle()}</div>` : ''}
+    ${shown.length ? `<div class="${gridClass()}">${cards(shown)}</div>` : `<p class="muted">${t('bookEmpty')}</p>`}`;
 }
 
 // presets, then own colours already used by any book (so they can be picked again)
@@ -584,6 +590,7 @@ app.addEventListener('click', (e) => {
   if (act !== 'delete' && act !== 'delete-book') ui.confirmDelete = null;
   switch (act) {
     case 'filter': ui.filter = el.dataset.key; render(); break;
+    case 'layout': ui.layout = el.dataset.key; localStorage.setItem('crumbs.layout', ui.layout); render(); break;
     case 'samples': SAMPLES().forEach((r) => S.saveRecipe(r)); toast(t('samplesLoaded')); break;
     case 'servings': {
       const r = S.recipe(id);

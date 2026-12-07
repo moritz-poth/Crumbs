@@ -241,6 +241,19 @@ img.photo.loaded { opacity: 1; }
 .section-row h2 { margin: 0 0 10px; }
 .link-more { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 700; text-decoration: none; color: var(--accent); min-height: 44px; }
 .all-title { margin: 22px 0 0; }
+.all-title, .book-actions { align-items: center; }
+.all-title h2 { margin: 0; }
+.book-actions { justify-content: space-between; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 18px; background: var(--p1); flex: none; }
+.seg-btn { width: 38px; height: 30px; border: 0; border-radius: 15px; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.seg-btn.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(34, 34, 59, .12); }
+/* list view: small thumb left, title and details right */
+.grid.as-list { grid-template-columns: minmax(0, 1fr) !important; gap: 12px; }
+.as-list .card { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 14px; row-gap: 3px; align-content: center; min-height: 64px; }
+.as-list .thumb { grid-row: 1 / span 3; width: 64px; height: 64px; aspect-ratio: auto; border-radius: 16px; align-self: center; }
+.as-list .badge-src { display: none; }
+.as-list .card-title, .as-list .meta { grid-column: 2; margin: 0; }
+.meta.tags { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .book-row { display: flex; gap: 14px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: none; }
 .book-card { flex: none; width: 112px; display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--text); }
 .book { position: relative; height: 148px; border-radius: 6px 14px 14px 6px; padding: 12px 10px 12px 18px; display: flex; align-items: flex-end;
