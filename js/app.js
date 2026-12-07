@@ -3,7 +3,7 @@ import { t } from './i18n.js';
 import { checkRecipe, suggest, formatIngredient, parseIngredient, sourceLabel } from './core.js';
 import { SAMPLES } from './sample.js';
 
-export const VERSION = '0.2.1';
+export const VERSION = '0.3.0';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null };
 
@@ -23,6 +23,8 @@ const I = {
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   check: '<path d="m6 12 4 4 8-8"/>',
   play: '<path d="M7 4v16l13-8z" fill="currentColor" stroke="none"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
 };
 // the app's own motif: ink bowl, used as photo placeholder
@@ -145,6 +147,8 @@ function detail(id) {
   return `<article class="recipe">
     <div class="hero" style="background:${tint(r.id)}">${BOWL}${photo(r)}
       <a class="float-btn left" href="#/" aria-label="${t('back')}" title="${t('back')}">${svg(I.back)}</a>
+      <label class="float-btn bottom" title="${r.photo ? t('photoChange') : t('photoAdd')}">${svg(I.camera, 16)}<span>${r.photo ? t('photoChange') : t('photoAdd')}</span><input type="file" id="photo-file" data-id="${esc(id)}" accept="image/*" hidden></label>
+      ${r.photo ? `<button class="float-btn bottom-left" data-action="photo-remove" data-id="${esc(id)}" aria-label="${t('photoRemove')}" title="${t('photoRemove')}">${svg(I.trash, 16)}</button>` : ''}
       ${r.sourceUrl ? `<a class="float-btn right" href="${esc(safeUrl(r.sourceUrl))}" target="_blank" rel="noopener noreferrer">${svg(src === 'Web' ? I.link : I.play, 14)}${esc(src)}</a>` : ''}
     </div>
     <div class="sheet">
@@ -353,6 +357,7 @@ app.addEventListener('click', (e) => {
     case 'sync-now': S.syncNow().then(() => S.sync.state === 'ok' && toast(t('synced'))); break;
     case 'sync-off': S.setSyncConfig(null); toast(t('syncDisconnected')); break;
     case 'export': exportBackup(); break;
+    case 'photo-remove': S.removePhoto(id); toast(t('photoRemoved')); break;
   }
 });
 
@@ -373,6 +378,19 @@ app.addEventListener('keydown', (e) => {
 
 app.addEventListener('change', async (e) => {
   if (e.target.id === 'staples') { S.setStaples(e.target.value); toast(t('saved')); }
+  if (e.target.id === 'photo-file' && e.target.files[0]) {
+    const file = e.target.files[0];
+    const id = e.target.dataset.id;
+    e.target.value = '';
+    if (!S.syncConfig()) { toast(t('photoNeedsSync'), 8000); return; }
+    toast(t('photoUploading'), 60000);
+    try {
+      await S.setPhoto(id, await shrink(file));
+      toast(t('photoSaved'));
+    } catch {
+      toast(t('photoFailed'), 8000);
+    }
+  }
   if (e.target.id === 'import-file' && e.target.files[0]) {
     try {
       const added = S.importJson(await e.target.files[0].text());
@@ -412,6 +430,18 @@ app.addEventListener('submit', async (e) => {
     else if (S.sync.state === 'error') { const kind = S.sync.error; S.setSyncConfig(null); toast(t('syncError_' + kind), 8000); }
   }
 });
+
+// Photos from the iPhone camera are 12 MP: scale to 1200 px on the long side, JPEG ~150 KB, orientation applied.
+async function shrink(file, max = 1200) {
+  const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.width * k);
+  canvas.height = Math.round(img.height * k);
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  img.close();
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encode'))), 'image/jpeg', 0.82));
+}
 
 async function exportBackup() {
   const name = `crumbs-backup-${new Date().toISOString().slice(0, 10)}.json`;

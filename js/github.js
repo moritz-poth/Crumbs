@@ -80,3 +80,25 @@ export async function fetchPhoto(cfg, path) {
   if (!res.ok) throw new SyncError(res.status === 404 ? 'notfound' : 'server', res.status);
   return res.blob();
 }
+
+function bytesToBase64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+// New photo file in the data repo; every upload gets a new name, so no device shows a stale cached image.
+export async function uploadPhoto(cfg, path, blob) {
+  let res;
+  try {
+    res = await fetch(`${API}/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${path}`, {
+      method: 'PUT',
+      headers: { ...headers(cfg), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Crumbs: Foto', content: bytesToBase64(new Uint8Array(await blob.arrayBuffer())) }),
+    });
+  } catch {
+    throw new SyncError('network', 0);
+  }
+  if (res.status === 401 || res.status === 403) throw new SyncError('auth', res.status);
+  if (!res.ok) throw new SyncError('server', res.status);
+}

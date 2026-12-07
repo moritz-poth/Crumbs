@@ -1,6 +1,6 @@
 // App state: kept in localStorage (works offline), mirrored to GitHub when sync is set up.
 import { emptyData, mergeData, normalizeImport, now, uid, parseIngredient } from './core.js';
-import { pull, push, fetchPhoto, SyncError } from './github.js';
+import { pull, push, fetchPhoto, uploadPhoto, SyncError } from './github.js';
 
 const DATA_KEY = 'crumbs.data';
 const SYNC_KEY = 'crumbs.github';
@@ -199,4 +199,22 @@ export async function photoUrl(path) {
   const url = URL.createObjectURL(await res.blob());
   photoUrls.set(path, url);
   return url;
+}
+
+export async function setPhoto(recipeId, blob) {
+  const cfg = syncConfig();
+  if (!cfg) throw new SyncError('nosync', 0);
+  const path = `photos/${recipeId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)}-${Date.now().toString(36)}.jpg`;
+  await uploadPhoto(cfg, path, blob);
+  if ('caches' in self) await (await caches.open('crumbs-photos')).put(new Request(new URL('__photos/' + path, location.href)), new Response(blob, { headers: { 'Content-Type': 'image/jpeg' } }));
+  photoUrls.set(path, URL.createObjectURL(blob));
+  saveRecipe({ id: recipeId, photo: path });
+}
+
+export function removePhoto(recipeId) {
+  const r = recipe(recipeId);
+  if (!r) return;
+  const { photo: _gone, ...rest } = r;
+  data.recipes = data.recipes.map((x) => (x.id === recipeId ? { ...rest, updatedAt: now() } : x));
+  save();
 }
