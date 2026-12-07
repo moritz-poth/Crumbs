@@ -4,7 +4,7 @@ import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, pa
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.8.0';
+export const VERSION = '0.8.1';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/' };
 
@@ -203,10 +203,10 @@ function list() {
 // ---------- cookbooks ----------
 const bookStyle = (b) => { const p = bookPalette(b.color); return `background:${p.bg};color:${p.fg}`; };
 // cover placeholder: a steaming pot in the line style of the app icon, tone in tone with the book colour
-const pot = (tone) => `<svg class="pot" viewBox="0 0 120 100" fill="none" stroke="${tone}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M46 34c-4-5 4-9 0-15M60 32c-4-6 4-10 0-17M74 34c-4-5 4-9 0-15"/>
-  <path d="M28 50h64v18c0 10-8 18-18 18H46c-10 0-18-8-18-18z" fill="${tone}" fill-opacity=".2"/>
-  <path d="M20 50h80M28 58h-9M92 58h9"/></svg>`;
+const pot = (tone) => `<svg class="pot" viewBox="0 0 120 100" fill="none" stroke="${tone}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M50 28c-3-4.2 3-7.8 0-12M60 28c-3-4.2 3-7.8 0-12M70 28c-3-4.2 3-7.8 0-12"/>
+  <path d="M30 46h60v30c0 9-7 16-16 16H46c-9 0-16-7-16-16z" fill="${tone}" fill-opacity=".2"/>
+  <path d="M28 44c2-10 62-10 64 0"/><path d="M56 34h8"/><path d="M30 56h-8M90 56h8"/></svg>`;
 // cover on the book page: the cover photo, or the pot
 const cover = (b) => `<span class="cover">${pot(bookPalette(b.color).tone)}${b.photo ? `<img class="photo" data-photo="${esc(b.photo)}" alt="">` : ''}</span>`;
 const placeLabel = (b, cat) => { const c = b.categories.find((x) => x.id === cat); return esc(b.title) + (c ? ` › ${esc(c.title)}` : ''); };
@@ -217,7 +217,7 @@ function booksRow(all) {
       <div class="section-row"><h2>${t('booksTitle')}</h2><a class="link-more" href="#/bnew">${svg(I.plus, 16)}${t('newBook')}</a></div>
       <div class="book-row">
         ${list_.map((b) => `<a class="book-card" href="#/b/${encodeURIComponent(b.id)}">
-          <span class="book${b.photo ? ' has-photo' : ''}" style="${bookStyle(b)}">${b.photo ? `<span class="book-pic"><img class="photo" data-photo="${esc(b.photo)}" alt=""></span>` : ''}<span class="book-title">${esc(b.title)}</span></span>
+          <span class="book has-photo" style="${bookStyle(b)}"><span class="book-pic${b.photo ? ' framed' : ''}">${pot(bookPalette(b.color).tone)}${b.photo ? `<img class="photo" data-photo="${esc(b.photo)}" alt="">` : ''}</span><span class="book-title">${esc(b.title)}</span></span>
           <span class="book-meta">${t('recipeCount', recipesIn(all, b).length)}</span></a>`).join('')}
         ${list_.length ? '' : `<a class="book-card" href="#/bnew"><span class="book new">${svg(I.plus, 26)}<span class="book-title">${t('newBook')}</span></span></a>`}
       </div>
@@ -275,6 +275,7 @@ function bookForm(id) {
   const confirm = ui.confirmDelete === 'book:' + id;
   return `<form class="form" data-form="book" data-id="${esc(id || '')}">
     <header class="page-head"><h1>${b ? t('editBook') : t('newBook')}</h1></header>
+    ${coverField(b, v.color)}
     <label>${t('fTitle')}<input name="title" required value="${esc(v.title)}" placeholder="${t('bookTitlePh')}"></label>
     <div class="field"><span class="form-label" id="color-label">${t('bookColor')}</span>
       <div class="colors" role="radiogroup" aria-labelledby="color-label">
@@ -282,7 +283,6 @@ function bookForm(id) {
       <label class="swatch add" title="${t('colorOwn')}"><input type="color" id="color-own" value="#E07A5F" aria-label="${t('colorOwn')}">${svg(I.plus, 18)}</label>
       </div>
     </div>
-    ${coverField(b, v.color)}
     <div class="field form-cats"><span class="form-label">${t('categories')}</span>
       <p class="hint">${t('categoriesHint')}</p>
       <ul id="cat-list">${v.categories.map((c) => catRow(c.id, c.title)).join('')}</ul>

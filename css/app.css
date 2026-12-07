@@ -323,7 +323,9 @@ img.photo.loaded { opacity: 1; }
 .form-steps > .btn { justify-self: start; }
 /* cookbook covers: small photo on the overview card, cover thumbnail on the book page, pot placeholder */
 .book.has-photo { flex-direction: column; align-items: stretch; justify-content: space-between; }
-.book-pic { position: relative; height: 62px; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 2px rgba(255, 255, 255, .55); flex: none; }
+.book-pic { position: relative; height: 62px; border-radius: 6px; overflow: hidden; flex: none; display: flex; align-items: center; justify-content: center; }
+.book-pic.framed { box-shadow: 0 0 0 2px rgba(255, 255, 255, .55); }
+.book-pic .pot { width: 74px; }
 .book.has-photo .book-title { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .book-head-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .book-head .cover { position: relative; flex: none; width: 84px; height: 84px; border-radius: 16px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
