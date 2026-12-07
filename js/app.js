@@ -4,7 +4,7 @@ import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, pa
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.8.8';
+export const VERSION = '0.9.0';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/' };
 
@@ -160,10 +160,13 @@ function nav(active) {
 }
 
 // ---------- collection ----------
+// the start page shows only recipes in no cookbook; a search looks through all of them
+const inBook = (r) => (r.places || []).some((p) => S.book(p.book));
+const loose = () => S.recipes().filter((r) => !inBook(r));
+const gridTitle = () => (ui.query.trim() || !S.books().length ? t('allRecipes') : t('looseRecipes'));
 function filtered() {
   const q = ui.query.trim().toLowerCase();
-  return S.recipes().filter((r) => {
-    if (ui.filter === 'video' && !/instagram|youtu|tiktok/i.test(r.sourceUrl || '')) return false;
+  return (q ? S.recipes() : loose()).filter((r) => {
     if (ui.filter.startsWith('tag:') && !(r.tags || []).includes(ui.filter.slice(4))) return false;
     if (!q) return true;
     return [r.title, ...(r.tags || []), ...(r.ingredients || []).map((i) => i.name)].some((s) => String(s).toLowerCase().includes(q));
@@ -171,7 +174,7 @@ function filtered() {
 }
 
 function cards(list_ = filtered()) {
-  if (!list_.length) return `<p class="muted empty-line">${t('noMatch')}</p>`;
+  if (!list_.length) return `<p class="muted empty-line">${t(ui.query.trim() || ui.filter !== 'all' ? 'noMatch' : 'allInBooks')}</p>`;
   return list_.map((r) => {
     const src = sourceLabel(r.sourceUrl);
     return `<a class="card" href="#/r/${encodeURIComponent(r.id)}">
@@ -198,14 +201,14 @@ function list() {
     </section>`;
   }
   const tagCount = {};
-  all.forEach((r) => (r.tags || []).forEach((g) => (tagCount[g] = (tagCount[g] || 0) + 1)));
+  loose().forEach((r) => (r.tags || []).forEach((g) => (tagCount[g] = (tagCount[g] || 0) + 1)));
   const tags = Object.entries(tagCount).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([g]) => g);
   const chip = (key, label) => `<button class="chip${ui.filter === key ? ' on' : ''}" data-action="filter" data-key="${esc(key)}" aria-pressed="${ui.filter === key}">${esc(label)}</button>`;
   return header + `
     <label class="search">${svg(I.search, 18)}<input id="search" type="search" placeholder="${t('searchPlaceholder')}" aria-label="${t('searchLabel')}" value="${esc(ui.query)}"></label>
     ${booksRow(all)}
-    <h2 class="all-title">${t('allRecipes')}</h2>
-    <div class="chips">${chip('all', t('filterAll'))}${chip('video', t('filterVideo'))}${tags.map((g) => chip('tag:' + g, g)).join('')}</div>
+    <h2 class="all-title" id="grid-title">${gridTitle()}</h2>
+    <div class="chips">${chip('all', t('filterAll'))}${tags.map((g) => chip('tag:' + g, g)).join('')}</div>
     <div class="grid" id="grid">${cards()}</div>`;
 }
 
@@ -642,6 +645,7 @@ app.addEventListener('input', (e) => {
   if (e.target.id === 'search') {
     ui.query = e.target.value;
     document.getElementById('grid').innerHTML = cards();
+    document.getElementById('grid-title').textContent = gridTitle();
   }
 });
 
