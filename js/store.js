@@ -242,3 +242,9 @@ export function removePhoto(recipeId) {
   data.recipes = data.recipes.map((x) => (x.id === recipeId ? { ...rest, updatedAt: now() } : x));
   save();
 }
+
+// copies sent by another Crumbs user (already given fresh ids by unpackShare)
+export function addShared({ recipes, books }) {
+  data = mergeData(data, { recipes, books });
+  save();
+}

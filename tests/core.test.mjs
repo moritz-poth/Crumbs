@@ -133,3 +133,24 @@ test('books: normalize, categories, places and merge', () => {
   const m = mergeData({ books: [{ ...g, title: 'Gesund neu', updatedAt: '2027-01-01T00:00:00.000Z' }] }, d);
   assert.equal(m.books[0].title, 'Gesund neu');
 });
+
+test('share: book category round trip gets fresh ids, keeps places, drops bad photos', async () => {
+  const { makeShare, unpackShare } = await import('../js/core.js');
+  const book = { id: 'b1', title: 'Suppen & mehr', color: 'rose', categories: [{ id: 'c1', title: 'Suppen' }, { id: 'c2', title: 'Brot' }] };
+  const r = { id: 'r1', title: 'Dal', servings: 2, ingredients: [{ amount: 200, unit: 'g', name: 'Linsen' }], steps: ['Kochen'], photo: 'photos/r1.jpg',
+    places: [{ book: 'b1', cat: 'c1' }, { book: 'b1', cat: 'c2' }, { book: 'other', cat: '' }] };
+  const share = makeShare([r], book, 'c1');
+  assert.deepEqual(share.books[0].categories, [{ id: 'c1', title: 'Suppen' }]);
+  assert.deepEqual(share.recipes[0].places, [{ book: 'b1', cat: 'c1' }, { book: 'b1', cat: '' }]);
+  share.photos = { 'photos/r1.jpg': 'data:image/jpeg;base64,/9j/AA==' };
+  const got = unpackShare(JSON.stringify(share));
+  const [b] = got.books, [x] = got.recipes;
+  assert.notEqual(b.id, 'b1'); assert.notEqual(x.id, 'r1'); assert.notEqual(b.categories[0].id, 'c1');
+  assert.deepEqual(x.places, [{ book: b.id, cat: b.categories[0].id }, { book: b.id, cat: '' }]);
+  assert.equal(x.photo, undefined);
+  assert.equal(got.photos[x.id], 'data:image/jpeg;base64,/9j/AA==');
+  share.photos['photos/r1.jpg'] = 'javascript:alert(1)';
+  assert.deepEqual(unpackShare(share).photos, {});
+  assert.equal(unpackShare({ recipes: [] }), null); // a backup is no share
+  assert.equal(makeShare([r]).recipes[0].places.length, 0); // single recipe: no places
+});

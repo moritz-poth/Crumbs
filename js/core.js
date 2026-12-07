@@ -213,3 +213,48 @@ export function sourceLabel(url) {
   if (/tiktok\.com/i.test(url)) return 'TikTok';
   return 'Web';
 }
+
+// --- sending to another Crumbs user: a file with copies. The receiver gets fresh ids, so nothing of theirs is overwritten
+// and sending the same recipe twice gives two copies (like sending a document twice). Photos travel as data URLs. ---
+
+// book: the book being sent (or null for single recipes); cat: undefined = whole book, '' = without category, else one category
+export function makeShare(recipes, book = null, cat = undefined) {
+  const cats = !book ? [] : cat === undefined ? book.categories : book.categories.filter((c) => c.id === cat);
+  const sent = new Set(cats.map((c) => c.id));
+  return {
+    app: 'Crumbs', kind: 'share', version: 1,
+    books: book ? [{ id: book.id, title: book.title, color: book.color, categories: cats.map((c) => ({ id: c.id, title: c.title })) }] : [],
+    recipes: recipes.map((r) => ({
+      id: r.id, title: r.title, time: r.time, servings: r.servings, tags: r.tags, sourceUrl: r.sourceUrl,
+      ingredients: r.ingredients, steps: r.steps, notes: r.notes, ...(r.photo ? { photo: r.photo } : {}),
+      places: !book ? [] : [...new Set((r.places || []).filter((p) => p.book === book.id).map((p) => (sent.has(p.cat) ? p.cat : '')))]
+        .map((c) => ({ book: book.id, cat: c })),
+    })),
+  };
+}
+
+const PHOTO_DATA = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+// returns null when the file is no share (then it may be a backup); throws on broken JSON
+export function unpackShare(raw) {
+  const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  if (!obj || obj.kind !== 'share') return null;
+  const data = normalizeImport({ recipes: obj.recipes, books: obj.books }); // same sanitizing as every import
+  const stamp = now();
+  const ids = new Map();
+  const fresh = (key) => (ids.has(key) || ids.set(key, uid()), ids.get(key));
+  const books = data.books.filter((b) => !b.deleted).map((b) => ({
+    ...b, id: fresh(`b:${b.id}`), categories: b.categories.map((c) => ({ ...c, id: fresh(`c:${b.id}:${c.id}`) })), createdAt: stamp, updatedAt: stamp,
+  }));
+  const photos = {};
+  const recipes = data.recipes.filter((r) => !r.deleted).map((r) => {
+    const { photo, ...rest } = r;
+    const id = fresh(`r:${r.id}`);
+    const src = photo && obj.photos && obj.photos[photo];
+    if (typeof src === 'string' && PHOTO_DATA.test(src)) photos[id] = src;
+    const places = r.places.filter((p) => ids.has(`b:${p.book}`))
+      .map((p) => ({ book: ids.get(`b:${p.book}`), cat: ids.get(`c:${p.book}:${p.cat}`) || '' }));
+    return { ...rest, id, places, createdAt: stamp, updatedAt: stamp };
+  });
+  return { recipes, books, photos };
+}

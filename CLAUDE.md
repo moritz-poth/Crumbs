@@ -20,3 +20,6 @@ deletions are tombstones (`deleted: true`).
 - PDF export: `js/pdf.js` writes the PDF itself (Helvetica/WinAnsi, JPEG photo cut to 8:5, columns flow onto
   further pages); `window.print()` is not used because it fails in iOS home-screen apps. Widths come from canvas
   `measureText` (Arial = Helvetica metrics). Delivery via `saveFile()`: share sheet on touch devices, download on the Mac.
+- Sending: `makeShare`/`unpackShare` in `core.js`. File = JSON `{ kind: 'share', recipes, books, photos: { path: dataURL } }`.
+  The receiver gets fresh ids (copies, never overwrites own data); photos are re-encoded through a canvas and uploaded
+  only if sync is set up. Links were ruled out: on iOS they open Safari, whose storage is not the home-screen app's.

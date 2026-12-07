@@ -270,3 +270,10 @@ img.photo.loaded { opacity: 1; }
   .book-row { flex-wrap: wrap; overflow: visible; }
 }
 .cat-row .icon-btn { border: 0; background: transparent; cursor: pointer; }
+.actions.second { margin-top: 10px; }
+.place-book > p { margin: 0 16px 10px 34px; }
+/* received recipes: small photo + title */
+.incoming-list { list-style: none; padding: 4px 16px; margin: 0 0 12px; }
+.incoming-list li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-weight: 600; }
+.incoming-list li:last-child { border-bottom: 0; }
+.incoming-list img, .incoming-list .no-photo { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex: none; }

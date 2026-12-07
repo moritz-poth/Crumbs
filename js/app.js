@@ -1,10 +1,10 @@
 import * as S from './store.js';
 import { t } from './i18n.js';
-import { checkRecipe, suggest, formatIngredient, parseIngredient, sourceLabel, recipesIn, BOOK_COLORS } from './core.js';
+import { checkRecipe, suggest, formatIngredient, parseIngredient, sourceLabel, recipesIn, BOOK_COLORS, makeShare, unpackShare } from './core.js';
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.5.0';
+export const VERSION = '0.6.0';
 const app = document.getElementById('app');
 const ui = { query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, pickQuery: '' };
 
@@ -27,6 +27,7 @@ const I = {
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   file: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>',
+  send: '<path d="M21 3 10 14"/><path d="M21 3 14 21l-4-7-7-4z"/>',
   link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
 };
 // the app's own motif: ink bowl, used as photo placeholder
@@ -43,7 +44,7 @@ function route() {
 function render() {
   const focused = document.activeElement && document.activeElement.id;
   const r = route();
-  const views = { list, r: detail, edit, new: edit, b: bookView, bnew: bookForm, bedit: bookForm, pick, place, kochen: cook, einkauf: shop, einstellungen: settings };
+  const views = { list, r: detail, edit, new: edit, b: bookView, bnew: bookForm, bedit: bookForm, pick, place, empfangen: incoming, kochen: cook, einkauf: shop, einstellungen: settings };
   const tab = { kochen: 'kochen', einkauf: 'einkauf', einstellungen: 'einstellungen' }[r.view] || 'list';
   app.innerHTML = nav(tab) + `<main class="main" id="main">${(views[r.view] || list)(r.id, r.extra)}</main>`;
   if (focused) document.getElementById(focused)?.focus();
@@ -176,7 +177,8 @@ function bookView(id) {
       <p>${t('recipeCount', recipesIn(all, b).length)}</p>
     </header>
     <div class="chips">${chip(undefined, t('filterAll'), recipesIn(all, b).length)}${b.categories.map((c) => chip(c.id, c.title, recipesIn(all, b, c.id).length)).join('')}${loose && b.categories.length ? chip('', t('noCategory'), loose) : ''}</div>
-    <div class="row book-actions"><a class="btn small" href="#/pick/${encodeURIComponent(id)}/${encodeURIComponent(cat === undefined ? '_' : cat || '_')}">${svg(I.check, 16)}${t('pickRecipes')}</a></div>
+    <div class="row book-actions"><a class="btn small" href="#/pick/${encodeURIComponent(id)}/${encodeURIComponent(cat === undefined ? '_' : cat || '_')}">${svg(I.check, 16)}${t('pickRecipes')}</a>
+      ${shown.length ? `<button class="btn small" data-action="send-book" data-id="${esc(id)}">${svg(I.send, 16)}${cat === undefined ? t('sendBook') : t('sendCat')}</button>` : ''}</div>
     ${shown.length ? `<div class="grid">${cards(shown)}</div>` : `<p class="muted">${t('bookEmpty')}</p>`}`;
 }
 
@@ -293,8 +295,11 @@ function detail(id) {
       ${(r.steps || []).length ? `<h2>${t('steps')}</h2><ol class="steps">${r.steps.map((s) => `<li><span>${esc(s)}</span></li>`).join('')}</ol>` : ''}
       ${r.notes ? `<h2>${t('notes')}</h2><p class="notes">${esc(r.notes)}</p>` : ''}
       <div class="row actions">
-        <a class="btn" href="#/edit/${encodeURIComponent(id)}">${t('edit')}</a>
+        <button class="btn" data-action="send" data-id="${esc(id)}">${svg(I.send, 16)}${t('send')}</button>
         <button class="btn" data-action="pdf" data-id="${esc(id)}">${svg(I.file, 16)}${t('pdf')}</button>
+      </div>
+      <div class="row actions second">
+        <a class="btn" href="#/edit/${encodeURIComponent(id)}">${t('edit')}</a>
         <button class="btn${confirm ? ' danger' : ''}" data-action="delete" data-id="${esc(id)}">${confirm ? t('confirmDelete') : t('delete')}</button>
       </div>
     </div>
@@ -428,10 +433,15 @@ function settings() {
       <textarea id="staples" rows="2" aria-label="${t('staplesTitle')}">${esc(S.staples().join(', '))}</textarea>
     </section>
     <section class="card-box pad">
+      <h2>${t('receiveTitle')}</h2>
+      <p class="muted small">${t('receiveText')}</p>
+      <div class="row"><label class="btn">${t('receiveBtn')}<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
+    </section>
+    <section class="card-box pad">
       <h2>${t('backupTitle')}</h2>
       <p class="muted small">${t('backupText')}</p>
       <div class="row"><button class="btn" data-action="export">${t('export')}</button>
-      <label class="btn">${t('import')}<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
+      <label class="btn">${t('import')}<input type="file" id="backup-file" accept="application/json,.json" hidden></label></div>
     </section>
     <section class="card-box pad">
       <h2>${t('aboutTitle')}</h2>
@@ -499,6 +509,15 @@ app.addEventListener('click', (e) => {
     case 'sync-off': S.setSyncConfig(null); toast(t('syncDisconnected')); break;
     case 'export': exportBackup(); break;
     case 'pdf': exportPdf(S.recipe(id)); break;
+    case 'send': { const r = S.recipe(id); if (r) sendShare([r], null, undefined, r.title); break; }
+    case 'send-book': {
+      const b = S.book(id);
+      const cat = ui.bookCat[id];
+      if (b) sendShare(recipesIn(S.recipes(), b, cat), b, cat, cat ? `${b.title} – ${(b.categories.find((c) => c.id === cat) || {}).title || t('noCategory')}` : b.title);
+      break;
+    }
+    case 'incoming-accept': acceptIncoming(); break;
+    case 'incoming-discard': ui.incoming = null; location.hash = '#/'; break;
     case 'photo-remove': S.removePhoto(id); toast(t('photoRemoved')); break;
     case 'form-photo-remove': ui.pendingPhoto = 'remove'; redrawPhotoField(); break;
     case 'book-cat': ui.bookCat[id] = el.dataset.key === '*' ? undefined : el.dataset.key; render(); break;
@@ -566,10 +585,11 @@ app.addEventListener('change', async (e) => {
       toast(t('photoFailed'), 8000);
     }
   }
-  if (e.target.id === 'import-file' && e.target.files[0]) {
+  if ((e.target.id === 'import-file' || e.target.id === 'backup-file') && e.target.files[0]) {
     try {
-      const added = S.importJson(await e.target.files[0].text());
-      toast(t('imported', added));
+      const text = await e.target.files[0].text();
+      const shared = unpackShare(text);
+      if (shared) { ui.incoming = shared; location.hash = '#/empfangen'; } else toast(t('imported', S.importJson(text)));
     } catch {
       toast(t('importFailed'), 8000);
     }
@@ -631,12 +651,12 @@ async function shrink(file, max = 1200) {
 }
 
 // on iPhone the share sheet is the way into Files / iCloud Drive / print; on the Mac a normal download
-async function saveFile(file, done) {
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+async function saveFile(file, done, share = matchMedia('(pointer: coarse)').matches) {
+  if (share && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: file.name }); return; } catch (err) {
       if (err.name === 'AbortError') return;
       // Safari only shares right after a tap: after slow work (photo download) ask for one more tap
-      if (err.name === 'NotAllowedError') { toast(t('fileReady'), 15000, [t('share'), () => saveFile(file, done)]); return; }
+      if (err.name === 'NotAllowedError') { toast(t('fileReady'), 15000, [t('share'), () => saveFile(file, done, share)]); return; }
     }
   }
   const a = document.createElement('a');
@@ -650,6 +670,56 @@ async function saveFile(file, done) {
 async function exportBackup() {
   const name = `crumbs-backup-${new Date().toISOString().slice(0, 10)}.json`;
   saveFile(new File([S.exportJson()], name, { type: 'application/json' }), t('exported'));
+}
+
+// ---------- send to / receive from another Crumbs user ----------
+async function sendShare(recipes, book, cat, title) {
+  if (!recipes.length) return;
+  const share = makeShare(recipes, book, cat);
+  const withPhoto = recipes.filter((r) => r.photo);
+  if (withPhoto.length) toast(t('sendPreparing'), 60000);
+  share.photos = {};
+  for (const r of withPhoto) {
+    try {
+      const blob = await shrink(await (await fetch(await S.photoUrl(r.photo))).blob(), 900);
+      share.photos[r.photo] = await new Promise((ok, fail) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = fail; fr.readAsDataURL(blob); });
+    } catch { /* offline or no sync: this recipe goes without its photo */ }
+  }
+  const name = `${String(title || 'Rezepte').replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 80) || 'Rezepte'} (Crumbs).json`;
+  saveFile(new File([JSON.stringify(share)], name, { type: 'application/json' }), t('sendSaved'), true);
+}
+
+ui.incoming = null; // { recipes, books, photos } waiting for "Übernehmen"
+
+function incoming() {
+  const s = ui.incoming;
+  if (!s) return `<section class="empty"><h2>${t('incomingNone')}</h2><a class="btn" href="#/einstellungen">${t('back')}</a></section>`;
+  const photos = Object.keys(s.photos).length;
+  return `<header class="page-head"><h1>${t('incomingTitle')}</h1></header>
+    ${s.books.map((b) => `<section class="card-box pad place-book"><h2><span class="dot" style="${bookStyle(b)}"></span>${esc(b.title)}</h2>
+      ${b.categories.length ? `<p class="muted small">${b.categories.map((c) => esc(c.title)).join(' · ')}</p>` : ''}</section>`).join('')}
+    <ul class="card-box incoming-list">${s.recipes.map((r) => `<li>${s.photos[r.id] ? `<img src="${esc(s.photos[r.id])}" alt="">` : `<span class="no-photo" style="background:${tint(r.id)}"></span>`}<span>${esc(r.title)}</span></li>`).join('')}</ul>
+    <p class="muted small">${t('incomingText', s.recipes.length)}${photos && !S.syncConfig() ? ' ' + t('incomingNoSync') : ''}</p>
+    <div class="row actions">
+      <button class="btn primary" data-action="incoming-accept">${t('accept')}</button>
+      <button class="btn" data-action="incoming-discard">${t('discard')}</button>
+    </div>`;
+}
+
+async function acceptIncoming() {
+  const s = ui.incoming;
+  if (!s) return;
+  ui.incoming = null;
+  S.addShared(s);
+  location.hash = s.books.length ? `#/b/${encodeURIComponent(s.books[0].id)}` : s.recipes.length === 1 ? `#/r/${encodeURIComponent(s.recipes[0].id)}` : '#/';
+  const photos = S.syncConfig() ? Object.entries(s.photos) : [];
+  let failed = 0;
+  for (const [n, [id, src]] of photos.entries()) {
+    toast(t('photosSaving', n + 1, photos.length), 60000);
+    // re-encoded through a canvas: only real pixels reach the data repo
+    try { await S.setPhoto(id, await shrink(await (await fetch(src)).blob())); } catch { failed += 1; }
+  }
+  toast(failed ? t('receivedPhotosFailed', failed) : t('received', s.recipes.length), failed ? 8000 : 3000);
 }
 
 // browser font metrics for the PDF's Helvetica (Arial has the same widths)
