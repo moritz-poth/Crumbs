@@ -247,8 +247,9 @@ img.photo.loaded { opacity: 1; }
 .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 18px; background: var(--p1); flex: none; }
 .seg-btn { width: 38px; height: 30px; border: 0; border-radius: 15px; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .seg-btn.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(34, 34, 59, .12); }
-/* list view: small thumb left, title and details right */
+/* list view: small thumb left, title and details right; two columns on a phone held sideways and on the Mac */
 .grid.as-list { grid-template-columns: minmax(0, 1fr) !important; gap: 12px; }
+@media (orientation: landscape) and (min-width: 600px) { .grid.as-list { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; column-gap: 28px; } }
 .as-list .card { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 14px; row-gap: 3px; align-content: center; min-height: 64px; }
 .as-list .thumb { grid-row: 1 / span 3; width: 64px; height: 64px; aspect-ratio: auto; border-radius: 16px; align-self: center; }
 .as-list .badge-src { display: none; }
@@ -362,8 +363,8 @@ img.photo.loaded { opacity: 1; }
 .pick-list { margin-top: 16px; }
 .bundle-notes .notes { margin: 0; white-space: pre-line; }
 .bundle-actions { margin: 0 0 16px; flex-wrap: wrap; }
-.compare { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -20px; padding: 2px 20px 16px; scrollbar-width: thin; }
-.variant { flex: 0 0 min(300px, 82vw); scroll-snap-align: start; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 12px 14px 14px; display: flex; flex-direction: column; }
+.compare { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -20px; padding: 2px 20px 16px; scroll-padding-inline: 20px; scrollbar-width: thin; }
+.variant { flex: 0 0 min(300px, 82vw); min-width: 0; overflow-wrap: anywhere; scroll-snap-align: start; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 12px 14px 14px; display: flex; flex-direction: column; }
 .variant.fav { border: 2px solid var(--text); padding: 11px 13px 13px; }
 .variant .thumb { aspect-ratio: 16 / 10; border-radius: 14px; margin-bottom: 10px; }
 .variant .thumb .bowl { width: 34%; }
@@ -386,6 +387,6 @@ img.photo.loaded { opacity: 1; }
 .variant-actions { margin-top: auto; padding-top: 14px; flex-wrap: wrap; }
 @media (min-width: 900px) {
   .grid.as-list { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; column-gap: 28px; }
-  .compare { margin: 0; padding: 2px 0 16px; }
+  .compare { margin: 0; padding: 2px 0 16px; scroll-padding-inline: 0; }
   .variant { flex: 1 0 280px; max-width: 360px; }
 }
