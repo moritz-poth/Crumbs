@@ -1,12 +1,12 @@
 import * as S from './store.js';
-import { t } from './i18n.js';
+import { t, de } from './i18n.js';
 import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, parseAmount, UNIT_GROUPS, sourceLabel, recipesIn, BOOK_COLORS, bookPalette, makeShare, unpackShare } from './core.js';
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.9.2';
+export const VERSION = '0.10.0';
 const app = document.getElementById('app');
-const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/' };
+const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tint = (id) => ([...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % 2 ? 'var(--p2)' : 'var(--p1)');
@@ -29,6 +29,8 @@ const I = {
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   share: '<path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2"/>',
   printer: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z" fill="var(--surface)"/>',
+  stack: '<rect x="3" y="8" width="13" height="13" rx="2"/><path d="M8 8V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-3"/>',
+  star: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
   link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
 };
 // the app's own motif: ink bowl, used as photo placeholder
@@ -45,7 +47,7 @@ function route() {
 function render() {
   const focused = document.activeElement && document.activeElement.id;
   const r = route();
-  const views = { list, r: detail, edit, new: edit, b: bookView, bnew: bookForm, bedit: bookForm, place, empfangen: incoming, kochen: cook, einkauf: shop, einstellungen: settings };
+  const views = { list, r: detail, edit, new: edit, b: bookView, bnew: bookForm, bedit: bookForm, place, empfangen: incoming, kochen: cook, einkauf: shop, einstellungen: settings, v: bundleView, vedit: bundleForm, vpick: bundlePick };
   const tab = { kochen: 'kochen', einkauf: 'einkauf', einstellungen: 'einstellungen' }[r.view] || 'list';
   app.innerHTML = nav(tab) + `<main class="main" id="main">${(views[r.view] || list)(r.id, r.extra)}</main>`;
   if (focused) document.getElementById(focused)?.focus();
@@ -178,7 +180,21 @@ function filtered() {
 
 function cards(list_ = filtered()) {
   if (!list_.length) return `<p class="muted empty-line">${t(ui.query.trim() || ui.filter !== 'all' ? 'noMatch' : 'allInBooks')}</p>`;
+  // variants of one dish shown here together become one stacked card, at the place of the first one
+  const done = new Set();
   return list_.map((r) => {
+    const v = r.bundle && S.bundle(r.bundle);
+    const group = v ? list_.filter((x) => x.bundle === v.id) : [];
+    if (group.length > 1) {
+      if (done.has(v.id)) return '';
+      done.add(v.id);
+      const front = group.find((x) => x.id === v.favorite && x.photo) || group.find((x) => x.photo) || group[0];
+      return `<a class="card stack" href="#/v/${encodeURIComponent(v.id)}">
+      <div class="thumb" style="background:${tint(v.id)}">${BOWL}${photo(front)}</div>
+      <div class="card-title">${esc(v.title)}</div>
+      <div class="meta">${svg(I.stack, 14)}${t('variantCount', S.variants(v.id).length)}</div>
+    </a>`;
+    }
     const src = sourceLabel(r.sourceUrl);
     return `<a class="card" href="#/r/${encodeURIComponent(r.id)}">
       <div class="thumb" style="background:${tint(r.id)}">${BOWL}${photo(r)}${src ? `<span class="badge-src">${svg(I.play, 10)}${esc(src)}</span>` : ''}</div>
@@ -401,7 +417,88 @@ function detail(id) {
 function placeChips(r) {
   const to = `#/place/${encodeURIComponent(r.id)}`;
   const chips = (r.places || []).map((p) => { const b = S.book(p.book); return b ? `<a class="place-chip" href="${to}" title="${t('editPlaces')}"><span class="dot" style="${bookStyle(b)}"></span>${placeLabel(b, p.cat)}</a>` : ''; }).join('');
-  return `<div class="places">${chips || `<a class="place-chip add" href="${to}">${svg(I.book, 14)}${t('toBook')}</a>`}</div>`;
+  const v = r.bundle && S.bundle(r.bundle);
+  const bundled = v ? `<a class="place-chip" href="#/v/${encodeURIComponent(v.id)}">${svg(I.stack, 14)}${esc(v.title)} · ${t('variantCount', S.variants(v.id).length)}</a>`
+    : `<a class="place-chip add" href="#/vpick/${encodeURIComponent(r.id)}">${svg(I.stack, 14)}${t('toBundle')}</a>`;
+  return `<div class="places">${chips || `<a class="place-chip add" href="${to}">${svg(I.book, 14)}${t('toBook')}</a>`}${bundled}</div>`;
+}
+
+// ---------- variants of one dish ----------
+// side by side: the favourite first, each column with ingredients and steps, to find the best one or build a new one
+function bundleView(id) {
+  const v = S.bundle(id);
+  if (!v) return notFound();
+  const list_ = S.variants(id).sort((a, b) => (b.id === v.favorite) - (a.id === v.favorite));
+  const enc = encodeURIComponent;
+  const col = (r) => {
+    const fav = r.id === v.favorite;
+    const ing = (r.ingredients || []).map((i, n, all) => `${i.group && i.group !== (all[n - 1] || {}).group ? `<li class="group-head">${esc(i.group)}</li>` : ''}<li>${(i.amount ?? null) !== null || i.unit ? `<span class="amt">${esc(formatIngredient(i))}</span> ` : ''}${esc(i.name)}</li>`).join('');
+    return `<section class="variant${fav ? ' fav' : ''}">
+      <a class="thumb" href="#/r/${enc(r.id)}" style="background:${tint(r.id)}" tabindex="-1" aria-hidden="true">${BOWL}${photo(r)}</a>
+      <div class="variant-head">
+        <a class="variant-title" href="#/r/${enc(r.id)}">${esc(r.title)}</a>
+        <button class="star-btn${fav ? ' on' : ''}" data-action="favorite" data-id="${esc(id)}" data-recipe="${esc(r.id)}" aria-pressed="${fav}" aria-label="${fav ? t('unmarkFavorite', r.title) : t('markFavorite', r.title)}" title="${t('favorite')}">${svg(I.star, 20)}</button>
+      </div>
+      ${fav ? `<p class="fav-label">${t('favorite')}</p>` : ''}
+      <p class="meta">${r.time ? `${svg(I.clock, 14)}${esc(r.time)} · ` : ''}${t('servingsShort', r.servings || 2)}</p>
+      <h3>${t('ingredients')}</h3>
+      <ul class="v-ing">${ing || `<li class="muted">${t('noIngredients')}</li>`}</ul>
+      ${(r.steps || []).length ? `<h3>${t('steps')}</h3><ol class="v-steps">${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+      <div class="row variant-actions">
+        <button class="btn small" data-action="variant-new" data-id="${esc(id)}" data-recipe="${esc(r.id)}" aria-label="${t('asTemplateLabel', r.title)}">${svg(I.plus, 16)}${t('asTemplate')}</button>
+        <button class="btn small" data-action="unbundle" data-id="${esc(r.id)}" aria-label="${t('unbundleLabel', r.title)}">${t('unbundle')}</button>
+      </div>
+    </section>`;
+  };
+  return `<div class="book-bar">
+      <a class="btn round" href="${esc(ui.vBack || '#/')}" aria-label="${t('back')}" title="${t('back')}">${svg(I.back)}</a>
+      <a class="btn" href="#/vedit/${enc(id)}">${t('edit')}</a>
+    </div>
+    <header class="page-head"><div><p class="muted">${t('variantCount', list_.length)}</p><h1>${esc(v.title)}</h1></div></header>
+    <section class="card-box pad bundle-notes"><h2>${t('bundleNotes')}</h2>${v.notes ? `<p class="notes">${esc(v.notes)}</p>` : `<p class="muted small">${t('bundleNoNotes')}</p>`}</section>
+    ${list_.length ? `<div class="row bundle-actions">
+      <button class="btn primary small" data-action="variant-new" data-id="${esc(id)}" data-recipe="${esc((list_.find((r) => r.id === v.favorite) || list_[0]).id)}">${svg(I.plus, 16)}${t('newVariant')}</button>
+      <a class="btn small" href="#/vpick/${enc(list_[0].id)}">${svg(I.stack, 16)}${t('addVariant')}</a>
+    </div>` : ''}
+    <div class="compare">${list_.map(col).join('')}</div>`;
+}
+
+function bundleForm(id) {
+  const v = S.bundle(id);
+  if (!v) return notFound();
+  const confirm = ui.confirmDelete === 'bundle:' + id;
+  return `<form class="form" data-form="bundle" data-id="${esc(id)}">
+    <header class="page-head"><h1>${t('editBundle')}</h1></header>
+    <label>${t('fTitle')}<input name="title" required value="${esc(v.title)}" placeholder="${t('bundleTitlePh')}"></label>
+    <label>${t('bundleNotes')}<textarea name="notes" rows="6" placeholder="${t('bundleNotesPh')}">${esc(v.notes)}</textarea></label>
+    <div class="row actions">
+      <button class="btn primary" type="submit">${t('save')}</button>
+      <a class="btn" href="#/v/${encodeURIComponent(id)}">${t('cancel')}</a>
+      <button type="button" class="btn${confirm ? ' danger' : ''}" data-action="delete-bundle" data-id="${esc(id)}">${confirm ? t('confirmDeleteBundle') : t('deleteBundle')}</button>
+    </div>
+  </form>`;
+}
+
+// pick the recipe to bundle with; already bundled ones show their bundle
+function bundlePick(recipeId) {
+  const r = S.recipe(recipeId);
+  if (!r) return notFound();
+  const own = r.bundle && S.bundle(r.bundle);
+  const others = S.recipes().filter((x) => x.id !== r.id && !(own && x.bundle === own.id));
+  return `<header class="page-head">
+      <div><p class="muted">${esc(r.title)}</p><h1>${t('bundlePickTitle')}</h1></div>
+      <a class="btn small" href="${own ? '#/v/' + encodeURIComponent(own.id) : '#/r/' + encodeURIComponent(r.id)}">${t('cancel')}</a>
+    </header>
+    <p class="muted small">${t('bundlePickHint')}</p>
+    <label class="search">${svg(I.search, 18)}<input id="pick-search" type="search" placeholder="${t('bundlePickSearch')}" aria-label="${t('bundlePickSearch')}"></label>
+    <div class="grid as-list pick-list">${others.map((x) => {
+      const xv = x.bundle && S.bundle(x.bundle);
+      return `<button class="card pick" data-action="bundle-with" data-id="${esc(r.id)}" data-other="${esc(x.id)}" data-q="${esc(x.title.toLowerCase())}">
+        <div class="thumb" style="background:${tint(x.id)}">${BOWL}${photo(x)}</div>
+        <div class="card-title">${esc(x.title)}</div>
+        ${xv ? `<div class="meta">${svg(I.stack, 14)}${esc(xv.title)}</div>` : x.time ? `<div class="meta">${svg(I.clock, 14)}${esc(x.time)}</div>` : ''}
+      </button>`;
+    }).join('') || `<p class="muted">${t('bundleNoOthers')}</p>`}</div>`;
 }
 
 const safeUrl = (u) => (/^https?:\/\//i.test(u) ? u : '#');
@@ -587,7 +684,7 @@ app.addEventListener('click', (e) => {
   if (!el) return;
   const id = el.dataset.id;
   const act = el.dataset.action;
-  if (act !== 'delete' && act !== 'delete-book') ui.confirmDelete = null;
+  if (!['delete', 'delete-book', 'delete-bundle'].includes(act)) ui.confirmDelete = null;
   switch (act) {
     case 'filter': ui.filter = el.dataset.key; render(); break;
     case 'layout': ui.layout = el.dataset.key; localStorage.setItem('crumbs.layout', ui.layout); render(); break;
@@ -641,6 +738,23 @@ app.addEventListener('click', (e) => {
       list.querySelector('.ing-row.group:last-of-type input, .ing-row.group input:placeholder-shown')?.focus();
       break;
     }
+    case 'bundle-with': {
+      const vid = S.bundleWith(id, el.dataset.other);
+      if (vid) { location.hash = '#/v/' + encodeURIComponent(vid); toast(t('bundleJoined')); }
+      break;
+    }
+    case 'favorite': { const v = S.bundle(id); if (v) S.saveBundle({ id, favorite: v.favorite === el.dataset.recipe ? '' : el.dataset.recipe }); break; }
+    case 'variant-new': {
+      const from = S.recipe(el.dataset.recipe);
+      if (!from) break;
+      const nid = S.copyVariant(id, from.id, de.myVariant(from.title), de.basedOn(from.title) + (from.notes ? '\n\n' + from.notes : ''));
+      location.hash = '#/edit/' + encodeURIComponent(nid);
+      break;
+    }
+    case 'unbundle': S.unbundle(id); toast(t('unbundled')); break;
+    case 'delete-bundle':
+      if (ui.confirmDelete === 'bundle:' + id) { ui.confirmDelete = null; S.deleteBundle(id); location.hash = ui.vBack || '#/'; toast(t('bundleDeleted')); } else { ui.confirmDelete = 'bundle:' + id; render(); }
+      break;
     case 'delete-book':
       if (ui.confirmDelete === 'book:' + id) { ui.confirmDelete = null; S.deleteBook(id); location.hash = '#/'; toast(t('bookDeleted')); } else { ui.confirmDelete = 'book:' + id; render(); }
       break;
@@ -655,6 +769,10 @@ app.addEventListener('input', (e) => {
     ui.query = e.target.value;
     document.getElementById('grid').innerHTML = cards();
     document.getElementById('grid-title').textContent = gridTitle();
+  }
+  if (e.target.id === 'pick-search') {
+    const q = e.target.value.trim().toLowerCase();
+    app.querySelectorAll('.pick').forEach((b) => { b.hidden = !!q && !b.dataset.q.includes(q); });
   }
 });
 
@@ -769,6 +887,11 @@ app.addEventListener('submit', async (e) => {
       toast(t('photoUploading'), 60000);
       try { await S.setBookPhoto(id, pending); toast(t('saved')); } catch { toast(t('photoFailed'), 8000); }
     } else toast(t('saved'));
+  }
+  if (f.dataset.form === 'bundle') {
+    S.saveBundle({ id: f.dataset.id, title: v.title.trim() || t('untitled'), notes: v.notes.trim() });
+    location.hash = '#/v/' + encodeURIComponent(f.dataset.id);
+    toast(t('saved'));
   }
   if (f.dataset.form === 'sync') {
     S.setSyncConfig({ owner: v.owner.trim(), repo: v.repo.trim(), token: v.token.trim(), path: 'crumbs.json' });
@@ -905,7 +1028,7 @@ async function exportPdf(r) {
 }
 
 S.subscribe(() => {
-  if (app.querySelector('form[data-form=recipe], form[data-form=book]')) return; // a sync while typing would otherwise reset the form
+  if (app.querySelector('form[data-form=recipe], form[data-form=book], form[data-form=bundle], #pick-search')) return; // a sync while typing would otherwise reset the form
   if (app.querySelector('.place-book')) return; // tick lists: the checkbox already shows the change, a redraw would steal fast clicks
   render();
 });
@@ -913,7 +1036,8 @@ addEventListener('hashchange', (e) => {
   // remember where a recipe was opened from (book + category, cook, list), so its back button returns there;
   // edit and the book picker are steps inside the recipe and keep the old target
   const from = new URL(e.oldURL).hash || '#/';
-  if (location.hash.startsWith('#/r/') && !/^#\/(r|edit|place)\//.test(from)) ui.backTo = /^#\/?(b\/|kochen|$)/.test(from) ? from : '#/';
+  if (location.hash.startsWith('#/r/') && !/^#\/(r|edit|place|vpick)\//.test(from)) ui.backTo = /^#\/?(b\/|v\/|kochen|$)/.test(from) ? from : '#/';
+  if (location.hash.startsWith('#/v/') && /^#\/?(b\/|$)/.test(from)) ui.vBack = from; // a variants page returns to its list or book
   ui.confirmDelete = null;
   if (!/^#\/(new|edit|bnew|bedit)/.test(location.hash)) ui.pendingPhoto = null;
   render();

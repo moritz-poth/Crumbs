@@ -32,3 +32,7 @@ deletions are tombstones (`deleted: true`).
 - Start page (0.9.0) lists only recipes in no cookbook (a place whose book is deleted does not count); a search looks
   through all recipes. Tags of imported recipes come from the VideoAnalyzer (`classify`): course from a fixed list,
   kind of dish, cuisine – in that order, stored in the existing `tags` field.
+- Variants (0.10.0): `bundles` = `{ id, title, notes, favorite }` (own collection, merged like books), a recipe in one carries
+  `bundle: <id>`. Lists show the variants of one bundle as one stacked card (`#/v/<id>`: columns side by side, favourite
+  first, "Als Vorlage" copies a variant into the bundle). Shares leave bundles out. Older versions (< 0.10.0) drop both
+  when they sync – update all devices before bundling. The VideoAnalyzer keeps `bundle` when it re-sends a recipe.

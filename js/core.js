@@ -3,7 +3,7 @@
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const now = () => new Date().toISOString();
 
-export const emptyData = () => ({ version: 1, recipes: [], books: [], pantry: [], shopping: [], staples: { list: DEFAULT_STAPLES.slice(), updatedAt: '' } });
+export const emptyData = () => ({ version: 1, recipes: [], books: [], bundles: [], pantry: [], shopping: [], staples: { list: DEFAULT_STAPLES.slice(), updatedAt: '' } });
 export const DEFAULT_STAPLES = ['Salz', 'Pfeffer', 'Öl', 'Olivenöl', 'Wasser', 'Zucker'];
 
 // the units offered in the recipe form, in the order of the dropdown (metric, spoons, pieces, US)
@@ -152,6 +152,7 @@ export function mergeData(local, remote) {
     version: 1,
     recipes: mergeLists(l.recipes, r.recipes),
     books: mergeLists(l.books, r.books),
+    bundles: mergeLists(l.bundles, r.bundles),
     pantry: mergeLists(l.pantry, r.pantry),
     shopping: mergeLists(l.shopping, r.shopping),
     staples: (l.staples.updatedAt || '') >= (r.staples.updatedAt || '') ? l.staples : r.staples,
@@ -227,6 +228,8 @@ export function normalizeImport(raw) {
       // where the recipe sits: any number of { book, cat }; cat '' = in the book without a category
       places: (Array.isArray(r.places) ? r.places : []).filter((x) => x && typeof x.book === 'string' && x.book)
         .map((x) => ({ book: String(x.book), cat: typeof x.cat === 'string' ? x.cat : '' })),
+      // variants of the same dish share a bundle id (see bundles)
+      ...(typeof r.bundle === 'string' && r.bundle ? { bundle: r.bundle } : {}),
       createdAt: String(r.createdAt || stamp),
       updatedAt: String(r.updatedAt || stamp),
       ...(r.deleted ? { deleted: true } : {}),
@@ -242,6 +245,16 @@ export function normalizeImport(raw) {
       createdAt: String(b.createdAt || stamp),
       updatedAt: String(b.updatedAt || stamp),
       ...(b.deleted ? { deleted: true } : {}),
+    })),
+    // a bundle groups variants of one dish: its own title, notes and the favourite variant
+    bundles: clean(data.bundles, (v) => ({
+      id: String(v.id || uid()),
+      title: String(v.title || 'Gericht'),
+      notes: String(v.notes || ''),
+      favorite: typeof v.favorite === 'string' ? v.favorite : '',
+      createdAt: String(v.createdAt || stamp),
+      updatedAt: String(v.updatedAt || stamp),
+      ...(v.deleted ? { deleted: true } : {}),
     })),
     shopping: clean(data.shopping, (s) => ({
       id: String(s.id || uid()), name: String(s.name || ''), qty: String(s.qty || ''), recipeId: s.recipeId ? String(s.recipeId) : null,

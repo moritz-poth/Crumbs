@@ -71,6 +71,69 @@ export function togglePlace(recipeId, bookId, cat) {
   if (r) saveRecipe({ id: recipeId, places: toggled(r.places || [], bookId, cat) });
 }
 
+// --- bundles: variants of the same dish ---
+export const bundles = () => live(data.bundles || []);
+export const bundle = (id) => live(data.bundles || []).find((v) => v.id === id);
+export const variants = (id) => recipes().filter((r) => r.bundle === id);
+
+export function saveBundle(fields) {
+  const stamp = now();
+  const existing = (data.bundles || []).find((v) => v.id === fields.id);
+  const v = { ...(existing || { id: uid(), createdAt: stamp, notes: '', favorite: '' }), ...fields, updatedAt: stamp };
+  data.bundles = existing ? data.bundles.map((x) => (x.id === v.id ? v : x)) : [...(data.bundles || []), v];
+  save();
+  return v.id;
+}
+
+// sets (or with null removes) the bundle of several recipes in one save
+function setBundle(ids, bundleId) {
+  const stamp = now();
+  data.recipes = data.recipes.map((r) => {
+    if (!ids.includes(r.id) || r.deleted) return r;
+    const { bundle: _old, ...rest } = r;
+    return { ...rest, ...(bundleId ? { bundle: bundleId } : {}), updatedAt: stamp };
+  });
+}
+
+// put two recipes into one bundle; joins an existing bundle of either, two bundles become one. Returns the bundle id.
+export function bundleWith(aId, bId) {
+  const a = recipe(aId), b = recipe(bId);
+  if (!a || !b) return null;
+  const keep = bundle(a.bundle) ? a.bundle : bundle(b.bundle) ? b.bundle : null;
+  const stamp = now();
+  const id = keep || uid();
+  if (!keep) data.bundles = [...(data.bundles || []), { id, title: a.title, notes: '', favorite: '', createdAt: stamp, updatedAt: stamp }];
+  const other = bundle(b.bundle) && b.bundle !== id ? b.bundle : null;
+  setBundle([aId, bId, ...(other ? variants(other).map((r) => r.id) : [])], id);
+  if (other) data.bundles = data.bundles.map((v) => (v.id === other ? { id: other, deleted: true, updatedAt: stamp } : v));
+  save();
+  return id;
+}
+
+export function unbundle(recipeId) {
+  const r = recipe(recipeId);
+  if (!r || !r.bundle) return;
+  const v = bundle(r.bundle);
+  setBundle([recipeId], null);
+  if (v && v.favorite === recipeId) data.bundles = data.bundles.map((x) => (x.id === v.id ? { ...x, favorite: '', updatedAt: now() } : x));
+  save();
+}
+
+// the recipes stay, only the grouping goes
+export function deleteBundle(id) {
+  setBundle(variants(id).map((r) => r.id), null);
+  data.bundles = data.bundles.map((v) => (v.id === id ? { id, deleted: true, updatedAt: now() } : v));
+  save();
+}
+
+// a copy of one variant to develop further; it joins the bundle right away
+export function copyVariant(bundleId, fromId, title, note) {
+  const r = recipe(fromId);
+  if (!r) return null;
+  const { id: _i, photo: _p, places: _pl, createdAt: _c, updatedAt: _u, sourceUrl: _s, ...rest } = r;
+  return saveRecipe({ ...rest, title, notes: note, sourceUrl: '', places: [], bundle: bundleId });
+}
+
 // --- pantry ("what I have") ---
 export const pantry = () => live(data.pantry);
 
@@ -261,7 +324,7 @@ export function removePhoto(recipeId) {
 }
 
 // copies sent by another Crumbs user (already given fresh ids by unpackShare)
-export function addShared({ recipes, books }) {
+export function addShared({ recipes, books }) { // shares carry no bundles (makeShare leaves them out)
   data = mergeData(data, { recipes, books });
   save();
 }

@@ -179,3 +179,15 @@ test('cookbooks: own colours and cover photo survive normalizing, palette picks 
   assert.equal(bookPalette('#F2CC8F').fg, '#22223B'); // light cover: dark text, darker icon
   assert.equal(bookPalette('nonsense').bg, '#4A4E69');
 });
+
+test('bundles survive normalize and merge; a recipe keeps its bundle id', () => {
+  const a = normalizeImport({ recipes: [{ id: 'r1', title: 'A', bundle: 'v1', updatedAt: '2026-01-01' }, { id: 'r2', title: 'B', bundle: 7 }],
+    bundles: [{ id: 'v1', title: 'Shakshuka', notes: 'mehr Paprika', favorite: 'r1', updatedAt: '2026-01-01' }] });
+  assert.equal(a.recipes[0].bundle, 'v1');
+  assert.equal('bundle' in a.recipes[1], false);
+  const b = normalizeImport({ recipes: [], bundles: [{ id: 'v1', title: 'Shakshuka', notes: 'neu', favorite: '', updatedAt: '2026-02-01' }] });
+  const m = mergeData(a, b);
+  assert.equal(m.bundles.length, 1);
+  assert.equal(m.bundles[0].notes, 'neu');
+  assert.deepEqual(mergeData(a, normalizeImport({ recipes: [] })).bundles.map((v) => v.title), ['Shakshuka']); // data without bundles keeps them
+});
