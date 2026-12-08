@@ -29,7 +29,7 @@ deletions are tombstones (`deleted: true`).
 - Cookbooks (0.8.0): `color` is a preset name or an own `#rrggbb`; `photo` = cover in `photos/` (via `setBookPhoto`).
   `bookPalette()` gives background, readable text colour and a tone for the steaming-pot placeholder.
   Older versions (< 0.8.0) reset own colours to grape and drop `photo` when they sync – update all devices first.
-- Start page (0.9.0) lists only recipes in no cookbook (a place whose book is deleted does not count); a search looks
+- Start page (0.11.0) lists all recipes; the chip "Nicht in einem Buch" (only when books exist) hides those in a cookbook (a place whose book is deleted does not count). Search looks
   through all recipes. Tags of imported recipes come from the VideoAnalyzer (`classify`): course from a fixed list,
   kind of dish, cuisine – in that order, stored in the existing `tags` field.
 - Variants (0.10.0): `bundles` = `{ id, title, notes, favorite }` (own collection, merged like books), a recipe in one carries

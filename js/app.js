@@ -4,7 +4,7 @@ import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, pa
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 
-export const VERSION = '0.10.0';
+export const VERSION = '0.11.0';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -61,8 +61,7 @@ function render() {
 // iOS paints the status-bar area in the theme colour: match it to what is at the top of the page
 // (recipe header), so the bar and its blur blend in instead of a light band over a dark header
 function setTopColor(r) {
-  const rec = r.view === 'r' && S.recipe(r.id); // cookbook banners sit below the bar since 0.8.7
-  const color = rec ? (tint(rec.id) === 'var(--p2)' ? '#DDD3DA' : '#E6D5CF') : '#F2E9E4';
+  const color = '#F2E9E4'; // book banners (0.8.7) and recipe photos (0.11.0) sit below the bar, so the top is always the page ground
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', color);
   document.documentElement.style.setProperty('--top', color);
 }
@@ -165,13 +164,12 @@ function nav(active) {
 }
 
 // ---------- collection ----------
-// the start page shows only recipes in no cookbook; a search looks through all of them
+// a place whose book was deleted does not count
 const inBook = (r) => (r.places || []).some((p) => S.book(p.book));
-const loose = () => S.recipes().filter((r) => !inBook(r));
-const gridTitle = () => (ui.query.trim() || !S.books().length ? t('allRecipes') : t('looseRecipes'));
 function filtered() {
   const q = ui.query.trim().toLowerCase();
-  return (q ? S.recipes() : loose()).filter((r) => {
+  return S.recipes().filter((r) => {
+    if (ui.filter === 'nobook' && inBook(r)) return false;
     if (ui.filter.startsWith('tag:') && !(r.tags || []).includes(ui.filter.slice(4))) return false;
     if (!q) return true;
     return [r.title, ...(r.tags || []), ...(r.ingredients || []).map((i) => i.name)].some((s) => String(s).toLowerCase().includes(q));
@@ -179,7 +177,7 @@ function filtered() {
 }
 
 function cards(list_ = filtered()) {
-  if (!list_.length) return `<p class="muted empty-line">${t(ui.query.trim() || ui.filter !== 'all' ? 'noMatch' : 'allInBooks')}</p>`;
+  if (!list_.length) return `<p class="muted empty-line">${t(ui.filter === 'nobook' && !ui.query.trim() ? 'allInBooks' : 'noMatch')}</p>`;
   // variants of one dish shown here together become one stacked card, at the place of the first one
   const done = new Set();
   return list_.map((r) => {
@@ -225,14 +223,14 @@ function list() {
     </section>`;
   }
   const tagCount = {};
-  loose().forEach((r) => (r.tags || []).forEach((g) => (tagCount[g] = (tagCount[g] || 0) + 1)));
+  all.forEach((r) => (r.tags || []).forEach((g) => (tagCount[g] = (tagCount[g] || 0) + 1)));
   const tags = Object.entries(tagCount).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([g]) => g);
   const chip = (key, label) => `<button class="chip${ui.filter === key ? ' on' : ''}" data-action="filter" data-key="${esc(key)}" aria-pressed="${ui.filter === key}">${esc(label)}</button>`;
   return header + `
     <label class="search">${svg(I.search, 18)}<input id="search" type="search" placeholder="${t('searchPlaceholder')}" aria-label="${t('searchLabel')}" value="${esc(ui.query)}"></label>
     ${booksRow(all)}
-    <div class="section-row all-title"><h2 id="grid-title">${gridTitle()}</h2>${layoutToggle()}</div>
-    <div class="chips">${chip('all', t('filterAll'))}${tags.map((g) => chip('tag:' + g, g)).join('')}</div>
+    <div class="section-row all-title"><h2>${t('allRecipes')}</h2>${layoutToggle()}</div>
+    <div class="chips">${chip('all', t('filterAll'))}${S.books().length ? chip('nobook', t('filterNoBook')) : ''}${tags.map((g) => chip('tag:' + g, g)).join('')}</div>
     <div class="${gridClass()}" id="grid">${cards()}</div>`;
 }
 
@@ -370,12 +368,15 @@ function detail(id) {
   const src = sourceLabel(r.sourceUrl);
   const addCount = check ? check.missing.length : (r.ingredients || []).length;
   const confirm = ui.confirmDelete === id;
+  // buttons on the page background, the photo as a rounded card below them (clear of the iOS status bar, like the book page)
   return `<article class="recipe">
+    <div class="book-bar">
+      <a class="btn round" href="${esc(ui.backTo || '#/')}" aria-label="${t('back')}" title="${t('back')}">${svg(I.back)}</a>
+      ${r.sourceUrl ? `<a class="btn" href="${esc(safeUrl(r.sourceUrl))}" target="_blank" rel="noopener noreferrer">${svg(src === 'Web' ? I.link : I.play, 14)}${esc(src)}</a>` : ''}
+    </div>
     <div class="hero" style="background:${tint(r.id)}">${BOWL}${photo(r)}
-      <a class="float-btn left" href="${esc(ui.backTo || '#/')}" aria-label="${t('back')}" title="${t('back')}">${svg(I.back)}</a>
       <label class="float-btn bottom" title="${r.photo ? t('photoChange') : t('photoAdd')}">${svg(I.camera, 16)}<span>${r.photo ? t('photoChange') : t('photoAdd')}</span><input type="file" id="photo-file" data-id="${esc(id)}" accept="image/*" hidden></label>
       ${r.photo ? `<button class="float-btn bottom-left" data-action="photo-remove" data-id="${esc(id)}" aria-label="${t('photoRemove')}" title="${t('photoRemove')}">${svg(I.trash, 16)}</button>` : ''}
-      ${r.sourceUrl ? `<a class="float-btn right" href="${esc(safeUrl(r.sourceUrl))}" target="_blank" rel="noopener noreferrer">${svg(src === 'Web' ? I.link : I.play, 14)}${esc(src)}</a>` : ''}
     </div>
     <div class="sheet">
       <h1>${esc(r.title)}</h1>
@@ -768,7 +769,6 @@ app.addEventListener('input', (e) => {
   if (e.target.id === 'search') {
     ui.query = e.target.value;
     document.getElementById('grid').innerHTML = cards();
-    document.getElementById('grid-title').textContent = gridTitle();
   }
   if (e.target.id === 'pick-search') {
     const q = e.target.value.trim().toLowerCase();

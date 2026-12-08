@@ -29,7 +29,7 @@ export const de = {
   newBook: 'Neues Kochbuch',
   editBook: 'Kochbuch bearbeiten',
   allRecipes: 'Alle Rezepte',
-  looseRecipes: 'Ohne Kochbuch',
+  filterNoBook: 'Nicht in einem Buch',
   layout: 'Ansicht',
   layoutGrid: 'Kacheln',
   layoutList: 'Liste',

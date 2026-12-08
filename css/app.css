@@ -122,14 +122,14 @@ h2 { margin: 22px 0 10px; font-size: 20px; font-weight: 700; }
 .empty-line { grid-column: 1 / -1; }
 
 /* ---- recipe ---- */
-.recipe { margin: calc(-28px - env(safe-area-inset-top, 0px)) -20px 0; }
-.hero { height: 280px; display: flex; align-items: center; justify-content: center; position: relative; }
+.recipe { margin: 0; }
+.hero { height: 260px; border-radius: 24px; display: flex; align-items: center; justify-content: center; position: relative; }
 .hero .bowl { width: 170px; }
 /* below the band where iOS blurs under the status bar */
 .float-btn { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 34px); height: 44px; min-width: 44px; padding: 0 14px; border-radius: 22px; background: rgba(251, 247, 244, .94); color: var(--text); display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; font-size: 14px; font-weight: 700; }
 .float-btn.left { left: 16px; padding: 0; }
 .float-btn.right { right: 16px; }
-.sheet { margin-top: -28px; position: relative; background: var(--ground); border-radius: 28px 28px 0 0; padding: 24px 20px 0; }
+.sheet { position: relative; padding: 20px 0 0; }
 .sheet h1 { font-size: 28px; line-height: 1.15; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
 .stepper { display: flex; align-items: center; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 3px; }
@@ -219,8 +219,8 @@ img.photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit:
 img.photo.loaded { opacity: 1; }
 .ing .group-head { min-height: 0; padding: 14px 0 4px; border-bottom: 0; font-size: 13px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { img.photo { transition: none; } }
-.float-btn.bottom { top: auto; bottom: 40px; right: 16px; cursor: pointer; border: 0; font: inherit; font-size: 14px; font-weight: 700; }
-.float-btn.bottom-left { top: auto; bottom: 40px; left: 16px; padding: 0; border: 0; cursor: pointer; }
+.float-btn.bottom { top: auto; bottom: 16px; right: 16px; cursor: pointer; border: 0; font: inherit; font-size: 14px; font-weight: 700; }
+.float-btn.bottom-left { top: auto; bottom: 16px; left: 16px; padding: 0; border: 0; cursor: pointer; }
 @media (min-width: 900px) { .main .float-btn.bottom, .main .float-btn.bottom-left { bottom: 16px; } }
 
 /* ---- photo field in the recipe form ---- */
@@ -385,6 +385,7 @@ img.photo.loaded { opacity: 1; }
 .v-steps li { padding: 3px 0; }
 .variant-actions { margin-top: auto; padding-top: 14px; flex-wrap: wrap; }
 @media (min-width: 900px) {
+  .grid.as-list { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; column-gap: 28px; }
   .compare { margin: 0; padding: 2px 0 16px; }
   .variant { flex: 1 0 280px; max-width: 360px; }
 }
