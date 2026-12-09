@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseIngredient, formatAmount, covers, checkRecipe, suggest, mergeData, normalizeImport, sourceLabel } from '../js/core.js';
+import { parseIngredient, formatAmount, covers, checkRecipe, suggest, mergeData, normalizeImport, sourceLabel, iconFor, makeShare } from '../js/core.js';
+import { ICONS } from '../js/icons.js';
 import { de } from '../js/i18n.js';
 
 test('parseIngredient reads amounts, units and names', () => {
@@ -190,4 +191,30 @@ test('bundles survive normalize and merge; a recipe keeps its bundle id', () => 
   assert.equal(m.bundles.length, 1);
   assert.equal(m.bundles[0].notes, 'neu');
   assert.deepEqual(mergeData(a, normalizeImport({ recipes: [] })).bundles.map((v) => v.title), ['Shakshuka']); // data without bundles keeps them
+});
+
+test('iconFor picks the placeholder from tags, title and a saved choice', () => {
+  const f = (title, tags = [], icon) => iconFor({ title, tags, ...(icon ? { icon } : {}) }, ICONS);
+  assert.equal(f('Kartoffelsalat', ['Salat']), 'salat');
+  assert.equal(f('Nudelsalat'), 'salat'); // compound: the last part names the dish
+  assert.equal(f('Lasagne', ['Hauptspeise', 'Pasta', 'Italienisch']), 'pasta');
+  assert.equal(f('Milchreis'), 'reis');
+  assert.equal(f('Schokoladeneis', ['Nachtisch', 'Eis']), 'eis');
+  assert.equal(f('Pfannkuchen', ['Frühstück']), 'fruehstueck');
+  assert.equal(f('Hähnchenbrust'), 'haehnchen');
+  assert.equal(f('Etwas Feines', ['Hauptspeise']), 'haube');
+  assert.equal(f('Etwas Feines', ['Nachtisch']), 'muffin');
+  assert.equal(f('Etwas Feines'), 'schuessel');
+  assert.equal(f('Lasagne', [], 'kuchen'), 'kuchen');
+  assert.equal(f('Lasagne', [], 'unknown-icon'), 'pasta'); // an icon of a newer version falls back to the tags
+  for (const [k, [label, body]] of Object.entries(ICONS)) assert.ok(label && body.startsWith('<g '), k);
+});
+
+test('the chosen icon survives import and sharing, junk is dropped', () => {
+  const d = normalizeImport({ recipes: [{ id: 'a', title: 'A', icon: 'steak' }, { id: 'b', title: 'B', icon: '<svg>' }, { id: 'c', title: 'C', icon: 'neu-icon' }] });
+  assert.equal(d.recipes[0].icon, 'steak');
+  assert.equal('icon' in d.recipes[1], false);
+  assert.equal(d.recipes[2].icon, 'neu-icon'); // unknown here, kept for a newer device
+  assert.equal(makeShare(d.recipes).recipes[0].icon, 'steak');
+  assert.equal('icon' in makeShare(d.recipes).recipes[1], false);
 });

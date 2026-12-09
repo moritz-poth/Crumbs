@@ -192,6 +192,52 @@ export function togglePlace(places, book, cat) {
   return has ? places.filter((p) => !(p.book === book && p.cat === cat)) : [...(places || []), { book, cat }];
 }
 
+export const ICON_KEY = /^[a-z][a-z-]{1,23}$/;
+
+// Placeholder icon from tags and title. German compounds end in their head noun ("Kartoffelsalat" is a salad),
+// so a word ending in a keyword wins over one starting with it. Tags are read in order (the analyzer puts the
+// course first); broad courses only count when nothing more specific matched.
+const ICON_WORDS = [
+  ['fruehstueck', ['pfannkuchen', 'pancake', 'frühstück', 'brunch', 'porridge', 'müsli', 'granola', 'omelett', 'rührei', 'spiegelei']],
+  ['pizza', ['pizza', 'flammkuchen']],
+  ['burger', ['burger', 'sandwich', 'fastfood', 'wrap']],
+  ['pasta', ['pasta', 'nudel', 'nudeln', 'spaghetti', 'lasagne', 'gnocchi', 'tagliatelle', 'penne', 'ravioli']],
+  ['reis', ['reis', 'risotto', 'curry', 'wok', 'paella', 'dal']],
+  ['suppe', ['suppe', 'eintopf', 'brühe', 'ramen', 'chili']],
+  ['salat', ['salat', 'bowl']],
+  ['fisch', ['fisch', 'lachs', 'thunfisch', 'garnele', 'garnelen', 'meeresfrüchte', 'shrimp', 'kabeljau', 'forelle']],
+  ['haehnchen', ['hähnchen', 'huhn', 'hühnchen', 'chicken', 'geflügel', 'pute', 'ente']],
+  ['steak', ['steak', 'rib', 'ribeye', 'schnitzel', 'kotelett', 'fleisch', 'rind', 'rindfleisch', 'schwein', 'lamm', 'beef', 'braten', 'gulasch', 'hackfleisch']],
+  ['sauciere', ['sauce', 'soße', 'dip', 'dressing', 'pesto', 'hummus', 'aufstrich']],
+  ['getraenk', ['getränk', 'cocktail', 'smoothie', 'drink', 'limonade', 'saft', 'tee', 'kaffee', 'shake']],
+  ['eis', ['eis', 'sorbet', 'gelato', 'eiscreme']],
+  ['muffin', ['muffin', 'cupcake', 'dessert', 'nachspeise', 'pudding', 'mousse', 'creme']],
+  ['kuchen', ['kuchen', 'torte', 'cheesecake', 'tarte', 'brownie']],
+  ['keks', ['keks', 'kekse', 'cookie', 'cookies', 'plätzchen']],
+  ['brot', ['brot', 'brötchen', 'baguette', 'focaccia', 'zopf']],
+  ['vorspeise', ['vorspeise', 'fingerfood', 'tapas', 'antipasti', 'häppchen']],
+  ['beilage', ['beilage', 'gemüse', 'kartoffel', 'kartoffeln', 'pommes']],
+];
+const ICON_COURSES = [['haube', ['hauptspeise', 'hauptgericht']], ['muffin', ['nachtisch', 'süßes']], ['vorspeise', ['snack']], ['brot', ['backwaren']]];
+const words = (s) => String(s).toLowerCase().split(/[^a-zäöüß]+/).filter(Boolean);
+function iconIn(text, table) {
+  const ws = words(text);
+  for (const end of [true, false]) {
+    for (const [icon, keys] of table) {
+      if (ws.some((w) => keys.some((k) => (end ? w.endsWith(k) : w.startsWith(k))))) return icon;
+    }
+  }
+  return null;
+}
+export function iconFor(recipe, known) {
+  const ok = (k) => k && (!known || k in known);
+  if (ok(recipe.icon)) return recipe.icon;
+  const texts = [...(recipe.tags || []), recipe.title || ''];
+  for (const x of texts) { const k = iconIn(x, ICON_WORDS); if (k) return k; }
+  for (const x of texts) { const k = iconIn(x, ICON_COURSES); if (k) return k; }
+  return 'schuessel';
+}
+
 export const PHOTO_PATH = /^photos\/[A-Za-z0-9_-]{1,80}\.(jpg|jpeg|png|webp)$/;
 
 // One ingredient from any source: "400 ml Kokosmilch", { text, group } (video analyzer) or { amount, unit, name, group }.
@@ -225,6 +271,8 @@ export function normalizeImport(raw) {
       notes: String(r.notes || ''),
       // only a file inside the data repo's photos/ folder; anything else (URLs, ../) is dropped
       ...(typeof r.photo === 'string' && PHOTO_PATH.test(r.photo) ? { photo: r.photo } : {}),
+      // placeholder icon picked by hand (0.12.0); any short slug survives, so icons of newer versions are kept
+      ...(typeof r.icon === 'string' && ICON_KEY.test(r.icon) ? { icon: r.icon } : {}),
       // where the recipe sits: any number of { book, cat }; cat '' = in the book without a category
       places: (Array.isArray(r.places) ? r.places : []).filter((x) => x && typeof x.book === 'string' && x.book)
         .map((x) => ({ book: String(x.book), cat: typeof x.cat === 'string' ? x.cat : '' })),
@@ -286,7 +334,7 @@ export function makeShare(recipes, book = null, cat = undefined) {
     books: book ? [{ id: book.id, title: book.title, color: book.color, categories: cats.map((c) => ({ id: c.id, title: c.title })) }] : [],
     recipes: recipes.map((r) => ({
       id: r.id, title: r.title, time: r.time, servings: r.servings, tags: r.tags, sourceUrl: r.sourceUrl,
-      ingredients: r.ingredients, steps: r.steps, notes: r.notes, ...(r.photo ? { photo: r.photo } : {}),
+      ingredients: r.ingredients, steps: r.steps, notes: r.notes, ...(r.photo ? { photo: r.photo } : {}), ...(r.icon ? { icon: r.icon } : {}),
       places: !book ? [] : [...new Set((r.places || []).filter((p) => p.book === book.id).map((p) => (sent.has(p.cat) ? p.cat : '')))]
         .map((c) => ({ book: book.id, cat: c })),
     })),

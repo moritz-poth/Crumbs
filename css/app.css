@@ -236,6 +236,20 @@ img.photo.loaded { opacity: 1; }
 .photo-badge:not(:has(span)) { padding: 0; }
 .photo-x { position: absolute; left: 12px; bottom: 12px; width: 36px; height: 36px; border: 0; border-radius: 18px; background: rgba(251, 247, 244, .94); color: var(--text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 
+/* ---- placeholder icon picker in the recipe form ---- */
+.form-icons { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.form-icons legend { padding: 0; margin-bottom: 2px; }
+.form-icons .hint { margin: 0; }
+.icon-row { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 6px; scrollbar-width: thin; }
+.form .icon-opt { position: relative; flex: none; width: 76px; gap: 4px; align-items: center; font-size: 11px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.icon-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.icon-tile { width: 66px; height: 56px; border-radius: 14px; display: flex; align-items: center; justify-content: center; outline: 2px solid transparent; outline-offset: 2px; }
+.icon-tile .bowl { width: 58px; }
+.icon-opt input:checked + .icon-tile { outline-color: var(--text); }
+.icon-opt input:checked ~ .icon-name { color: var(--text); font-weight: 700; }
+.icon-opt input:focus-visible + .icon-tile { outline-color: var(--accent); }
+.icon-name { max-width: 76px; text-align: center; line-height: 1.2; overflow-wrap: anywhere; }
+
 /* ---- cookbooks ---- */
 .section-row { display: flex; align-items: baseline; justify-content: space-between; margin-top: 22px; }
 .section-row h2 { margin: 0 0 10px; }

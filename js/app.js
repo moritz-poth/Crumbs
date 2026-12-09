@@ -1,10 +1,11 @@
 import * as S from './store.js';
 import { t, de } from './i18n.js';
-import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, parseAmount, UNIT_GROUPS, sourceLabel, recipesIn, BOOK_COLORS, bookPalette, makeShare, unpackShare } from './core.js';
+import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, parseAmount, UNIT_GROUPS, sourceLabel, iconFor, recipesIn, BOOK_COLORS, bookPalette, makeShare, unpackShare } from './core.js';
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
+import { ICONS } from './icons.js';
 
-export const VERSION = '0.11.1';
+export const VERSION = '0.12.0';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -36,6 +37,9 @@ const I = {
 // the app's own motif: ink bowl, used as photo placeholder
 const photo = (r) => (r.photo ? `<img class="photo" data-photo="${esc(r.photo)}" alt="">` : '');
 const BOWL = '<svg class="bowl" viewBox="0 0 120 80" aria-hidden="true"><path d="M14 30 C14 70 106 70 106 30 Z" fill="var(--surface)" stroke="var(--text)" stroke-width="3.5" stroke-linejoin="round"/><path d="M48 66 H72" stroke="var(--text)" stroke-width="3.5" stroke-linecap="round"/></svg>';
+// recipe without a photo: icon picked in the form, else one that fits its tags (ICONS share the bowl's 120×80 box)
+const iconSvg = (key) => `<svg class="bowl" viewBox="0 0 120 80" stroke="var(--text)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[key][1]}</svg>`;
+const placeholder = (r) => iconSvg(iconFor(r, ICONS));
 
 // ---------- routing ----------
 function route() {
@@ -188,14 +192,14 @@ function cards(list_ = filtered()) {
       done.add(v.id);
       const front = group.find((x) => x.id === v.favorite && x.photo) || group.find((x) => x.photo) || group[0];
       return `<a class="card stack" href="#/v/${encodeURIComponent(v.id)}">
-      <div class="thumb" style="background:${tint(v.id)}">${BOWL}${photo(front)}</div>
+      <div class="thumb" style="background:${tint(v.id)}">${placeholder(front)}${photo(front)}</div>
       <div class="card-title">${esc(v.title)}</div>
       <div class="meta">${svg(I.stack, 14)}${t('variantCount', S.variants(v.id).length)}</div>
     </a>`;
     }
     const src = sourceLabel(r.sourceUrl);
     return `<a class="card" href="#/r/${encodeURIComponent(r.id)}">
-      <div class="thumb" style="background:${tint(r.id)}">${BOWL}${photo(r)}${src ? `<span class="badge-src">${svg(I.play, 10)}${esc(src)}</span>` : ''}</div>
+      <div class="thumb" style="background:${tint(r.id)}">${placeholder(r)}${photo(r)}${src ? `<span class="badge-src">${svg(I.play, 10)}${esc(src)}</span>` : ''}</div>
       <div class="card-title">${esc(r.title)}</div>
       ${r.time ? `<div class="meta">${svg(I.clock, 14)}${esc(r.time)}</div>` : ''}
       ${ui.layout === 'list' && r.tags?.length ? `<div class="meta tags">${esc(r.tags.join(' · '))}</div>` : ''}
@@ -374,7 +378,7 @@ function detail(id) {
       <a class="btn round" href="${esc(ui.backTo || '#/')}" aria-label="${t('back')}" title="${t('back')}">${svg(I.back)}</a>
       ${r.sourceUrl ? `<a class="btn" href="${esc(safeUrl(r.sourceUrl))}" target="_blank" rel="noopener noreferrer">${svg(src === 'Web' ? I.link : I.play, 14)}${esc(src)}</a>` : ''}
     </div>
-    <div class="hero" style="background:${tint(r.id)}">${BOWL}${photo(r)}
+    <div class="hero" style="background:${tint(r.id)}">${placeholder(r)}${photo(r)}
       <label class="float-btn bottom" title="${r.photo ? t('photoChange') : t('photoAdd')}">${svg(I.camera, 16)}<span>${r.photo ? t('photoChange') : t('photoAdd')}</span><input type="file" id="photo-file" data-id="${esc(id)}" accept="image/*" hidden></label>
       ${r.photo ? `<button class="float-btn bottom-left" data-action="photo-remove" data-id="${esc(id)}" aria-label="${t('photoRemove')}" title="${t('photoRemove')}">${svg(I.trash, 16)}</button>` : ''}
     </div>
@@ -435,7 +439,7 @@ function bundleView(id) {
     const fav = r.id === v.favorite;
     const ing = (r.ingredients || []).map((i, n, all) => `${i.group && i.group !== (all[n - 1] || {}).group ? `<li class="group-head">${esc(i.group)}</li>` : ''}<li>${(i.amount ?? null) !== null || i.unit ? `<span class="amt">${esc(formatIngredient(i))}</span> ` : ''}${esc(i.name)}</li>`).join('');
     return `<section class="variant${fav ? ' fav' : ''}">
-      <a class="thumb" href="#/r/${enc(r.id)}" style="background:${tint(r.id)}" tabindex="-1" aria-hidden="true">${BOWL}${photo(r)}</a>
+      <a class="thumb" href="#/r/${enc(r.id)}" style="background:${tint(r.id)}" tabindex="-1" aria-hidden="true">${placeholder(r)}${photo(r)}</a>
       <div class="variant-head">
         <a class="variant-title" href="#/r/${enc(r.id)}">${esc(r.title)}</a>
         <button class="star-btn${fav ? ' on' : ''}" data-action="favorite" data-id="${esc(id)}" data-recipe="${esc(r.id)}" aria-pressed="${fav}" aria-label="${fav ? t('unmarkFavorite', r.title) : t('markFavorite', r.title)}" title="${t('favorite')}">${svg(I.star, 20)}</button>
@@ -495,7 +499,7 @@ function bundlePick(recipeId) {
     <div class="grid as-list pick-list">${others.map((x) => {
       const xv = x.bundle && S.bundle(x.bundle);
       return `<button class="card pick" data-action="bundle-with" data-id="${esc(r.id)}" data-other="${esc(x.id)}" data-q="${esc(x.title.toLowerCase())}">
-        <div class="thumb" style="background:${tint(x.id)}">${BOWL}${photo(x)}</div>
+        <div class="thumb" style="background:${tint(x.id)}">${placeholder(x)}${photo(x)}</div>
         <div class="card-title">${esc(x.title)}</div>
         ${xv ? `<div class="meta">${svg(I.stack, 14)}${esc(xv.title)}</div>` : x.time ? `<div class="meta">${svg(I.clock, 14)}${esc(x.time)}</div>` : ''}
       </button>`;
@@ -515,17 +519,29 @@ function photoField(r) {
   const img = pending instanceof Blob ? `<img class="photo loaded" src="${esc(ui.pendingPhotoUrl)}" alt="">` : pending !== 'remove' && r ? photo(r) : '';
   // the placeholder bowl itself is the button: tap it to pick a photo
   const label = has ? t('photoChange') : t('photoAdd');
-  const box = `${BOWL}${img}<span class="photo-badge">${svg(I.camera, 16)}${has ? '' : `<span>${label}</span>`}</span>`;
+  const ph = placeholder(r || { tags: [], title: '' });
+  const box = `${ph}${img}<span class="photo-badge">${svg(I.camera, 16)}${has ? '' : `<span>${label}</span>`}</span>`;
   return `<div class="form-photo">
       <span class="form-label">${t('fPhoto')}</span>
       <div class="form-photo-wrap">
         ${canSync
           ? `<label class="form-photo-box" id="form-photo-box" style="background:${tint(r ? r.id : 'new')}" title="${label}">${box}<input type="file" id="form-photo" accept="image/*" aria-label="${label}" hidden></label>`
-          : `<div class="form-photo-box off" id="form-photo-box" style="background:${tint(r ? r.id : 'new')}">${BOWL}${img}</div>`}
+          : `<div class="form-photo-box off" id="form-photo-box" style="background:${tint(r ? r.id : 'new')}">${ph}${img}</div>`}
         ${canSync && has ? `<button type="button" class="photo-x" data-action="form-photo-remove" aria-label="${t('photoRemove')}" title="${t('photoRemove')}">${svg(I.trash, 16)}</button>` : ''}
       </div>
       ${canSync ? '' : `<p class="hint">${t('photoNeedsSync')}</p>`}
     </div>`;
+}
+
+// placeholder icon for a recipe without photo: "Automatisch" follows the tags, any other choice is saved as `icon`
+function iconField(r) {
+  const cur = r && r.icon && ICONS[r.icon] ? r.icon : '';
+  const auto = iconFor({ ...(r || { tags: [], title: '' }), icon: '' }, ICONS);
+  const tile = (key, label, body) => `<label class="icon-opt" title="${esc(label)}"><input type="radio" name="icon" value="${key}"${key === cur ? ' checked' : ''}><span class="icon-tile" style="background:${tint(key || 'auto')}">${body}</span><span class="icon-name">${esc(label)}</span></label>`;
+  return `<fieldset class="form-icons"><legend class="form-label">${t('fIcon')}</legend>
+      <p class="hint">${t('fIconHint')}</p>
+      <div class="icon-row">${tile('', t('iconAuto'), iconSvg(auto))}${Object.entries(ICONS).map(([k, [label]]) => tile(k, label, iconSvg(k))).join('')}</div>
+    </fieldset>`;
 }
 
 function edit(id) {
@@ -536,6 +552,7 @@ function edit(id) {
     <header class="page-head"><h1>${r ? t('editRecipe') : t('newRecipe')}</h1></header>
     <label>${t('fTitle')}<input name="title" required value="${esc(v.title)}" placeholder="${t('fTitlePh')}"></label>
     ${photoField(r)}
+    ${iconField(r)}
     <div class="two">
       <label>${t('fTime')}<input name="time" value="${esc(v.time)}" placeholder="${t('fTimePh')}"></label>
       <label>${t('fServings')}<input name="servings" type="number" min="1" max="50" inputmode="numeric" value="${esc(v.servings)}"></label>
@@ -801,6 +818,13 @@ app.addEventListener('keydown', (e) => {
 });
 
 app.addEventListener('change', async (e) => {
+  if (e.target.name === 'icon' && e.target.closest('form[data-form="recipe"]')) {
+    // the photo box previews the placeholder; "Automatisch" follows what is typed in title and tags right now
+    const f = e.target.form;
+    const key = e.target.value || iconFor({ title: f.title.value, tags: f.tags.value.split(',') }, ICONS);
+    f.querySelector('#form-photo-box > svg.bowl')?.replaceWith(document.createRange().createContextualFragment(iconSvg(key)));
+    return;
+  }
   if (e.target.id === 'color-own') {
     const c = e.target.value.toUpperCase();
     const box = [...app.querySelectorAll('.colors input[name=color]')].find((x) => x.value.toUpperCase() === c);
@@ -865,6 +889,7 @@ app.addEventListener('submit', async (e) => {
       ingredients: readIngList(f),
       steps: [...f.querySelectorAll('#step-list textarea')].map((x) => x.value.trim().replace(/\s*\n\s*/g, ' ')).filter(Boolean),
       notes: v.notes.trim(),
+      icon: v.icon && ICONS[v.icon] ? v.icon : undefined, // undefined = automatic, dropped when saved
     });
     delete ui.servings[id];
     const pending = ui.pendingPhoto;
