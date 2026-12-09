@@ -5,7 +5,7 @@ import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 
-export const VERSION = '0.12.0';
+export const VERSION = '0.12.1';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
