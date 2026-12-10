@@ -219,9 +219,6 @@ img.photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit:
 img.photo.loaded { opacity: 1; }
 .ing .group-head { min-height: 0; padding: 14px 0 4px; border-bottom: 0; font-size: 13px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { img.photo { transition: none; } }
-.float-btn.bottom { top: auto; bottom: 16px; right: 16px; cursor: pointer; border: 0; font: inherit; font-size: 14px; font-weight: 700; }
-.float-btn.bottom-left { top: auto; bottom: 16px; left: 16px; padding: 0; border: 0; cursor: pointer; }
-@media (min-width: 900px) { .main .float-btn.bottom, .main .float-btn.bottom-left { bottom: 16px; } }
 
 /* ---- photo field in the recipe form ---- */
 .form-photo { display: flex; flex-direction: column; gap: 6px; }
@@ -245,6 +242,7 @@ img.photo.loaded { opacity: 1; }
 .icon-opt input { position: absolute; opacity: 0; pointer-events: none; }
 .icon-tile { width: 78px; height: 66px; border-radius: 14px; display: flex; align-items: center; justify-content: center; outline: 2px solid transparent; outline-offset: 2px; }
 .icon-tile .bowl { width: 70px; }
+.icon-tile .pot { width: 62px; }
 .icon-opt input:checked + .icon-tile { outline-color: var(--text); }
 .icon-opt input:checked ~ .icon-name { color: var(--text); font-weight: 700; }
 .icon-opt input:focus-visible + .icon-tile { outline-color: var(--accent); }

@@ -40,3 +40,5 @@ deletions are tombstones (`deleted: true`).
   `design/recipe-icons/`). `iconFor()` in `core.js` picks one from tags and title (compound words: the last part wins),
   a recipe may carry `icon: <key>` chosen in the form ("Bild ohne Foto"). Older versions (< 0.12.0) drop `icon`
   when they sync – update all devices before picking icons by hand.
+  Cookbooks may carry `icon` too (0.13.0, book form; default the pot). Versions < 0.13.0 drop a book's `icon`.
+  Photos are added and removed only in the edit forms, not on the recipe page.

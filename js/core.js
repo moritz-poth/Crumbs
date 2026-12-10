@@ -288,6 +288,7 @@ export function normalizeImport(raw) {
       title: String(b.title || 'Kochbuch'),
       color: BOOK_COLORS.includes(b.color) || HEX.test(b.color) ? b.color : BOOK_COLORS[0],
       ...(typeof b.photo === 'string' && PHOTO_PATH.test(b.photo) ? { photo: b.photo } : {}),
+      ...(typeof b.icon === 'string' && ICON_KEY.test(b.icon) ? { icon: b.icon } : {}),
       categories: (Array.isArray(b.categories) ? b.categories : []).filter((c) => c && typeof c === 'object')
         .map((c) => ({ id: String(c.id || uid()), title: String(c.title || '') })).filter((c) => c.title),
       createdAt: String(b.createdAt || stamp),
@@ -331,7 +332,7 @@ export function makeShare(recipes, book = null, cat = undefined) {
   const sent = new Set(cats.map((c) => c.id));
   return {
     app: 'Crumbs', kind: 'share', version: 1,
-    books: book ? [{ id: book.id, title: book.title, color: book.color, categories: cats.map((c) => ({ id: c.id, title: c.title })) }] : [],
+    books: book ? [{ id: book.id, title: book.title, color: book.color, ...(book.icon ? { icon: book.icon } : {}), categories: cats.map((c) => ({ id: c.id, title: c.title })) }] : [],
     recipes: recipes.map((r) => ({
       id: r.id, title: r.title, time: r.time, servings: r.servings, tags: r.tags, sourceUrl: r.sourceUrl,
       ingredients: r.ingredients, steps: r.steps, notes: r.notes, ...(r.photo ? { photo: r.photo } : {}), ...(r.icon ? { icon: r.icon } : {}),

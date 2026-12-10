@@ -5,7 +5,7 @@ import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 
-export const VERSION = '0.12.1';
+export const VERSION = '0.13.0';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -76,7 +76,7 @@ function fit(el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeigh
 function redrawPhotoField() {
   const box = app.querySelector('.form-photo');
   const bookForm_ = app.querySelector('form[data-form=book]');
-  if (box && bookForm_) box.outerHTML = coverField(S.book(bookForm_.dataset.id), bookForm_.querySelector('input[name=color]:checked')?.value);
+  if (box && bookForm_) box.outerHTML = coverField(S.book(bookForm_.dataset.id), bookForm_.querySelector('input[name=color]:checked')?.value, bookForm_.querySelector('input[name=icon]:checked')?.value);
   else if (box) box.outerHTML = photoField(S.recipe(app.querySelector('form[data-form=recipe]')?.dataset.id || ''));
   hydratePhotos();
 }
@@ -247,8 +247,13 @@ const pot = (tone) => `<svg class="pot" viewBox="0 0 120 100" fill="none" stroke
   <path d="M50 28c-3-4.2 3-7.8 0-12M60 28c-3-4.2 3-7.8 0-12M70 28c-3-4.2 3-7.8 0-12"/>
   <path d="M30 46h60v30c0 9-7 16-16 16H46c-9 0-16-7-16-16z" fill="${tone}" fill-opacity=".2"/>
   <path d="M28 44c2-10 62-10 64 0"/><path d="M56 34h8"/><path d="M30 56h-8M90 56h8"/></svg>`;
+// book without a cover photo: the pot, or an icon picked in the book form, tone in tone with the book colour
+const bookPic = (icon, color) => {
+  const p = bookPalette(color);
+  return icon && ICONS[icon] ? `<svg class="pot" viewBox="0 -10 120 100" style="--text:${p.tone};--surface:color-mix(in srgb, ${p.tone} 20%, ${p.bg})" stroke="var(--text)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[icon][1]}</svg>` : pot(p.tone);
+};
 // cover on the book page: the cover photo, or the pot
-const cover = (b) => `<span class="cover">${pot(bookPalette(b.color).tone)}${b.photo ? `<img class="photo" data-photo="${esc(b.photo)}" alt="">` : ''}</span>`;
+const cover = (b) => `<span class="cover">${bookPic(b.icon, b.color)}${b.photo ? `<img class="photo" data-photo="${esc(b.photo)}" alt="">` : ''}</span>`;
 const placeLabel = (b, cat) => { const c = b.categories.find((x) => x.id === cat); return esc(b.title) + (c ? ` › ${esc(c.title)}` : ''); };
 
 function booksRow(all) {
@@ -257,7 +262,7 @@ function booksRow(all) {
       <div class="section-row"><h2>${t('booksTitle')}</h2><a class="link-more" href="#/bnew">${svg(I.plus, 16)}${t('newBook')}</a></div>
       <div class="book-row">
         ${list_.map((b) => `<a class="book-card" href="#/b/${encodeURIComponent(b.id)}">
-          <span class="book has-photo" style="${bookStyle(b)}"><span class="book-pic${b.photo ? ' framed' : ''}">${pot(bookPalette(b.color).tone)}${b.photo ? `<img class="photo" data-photo="${esc(b.photo)}" alt="">` : ''}</span><span class="book-title">${esc(b.title)}</span></span>
+          <span class="book has-photo" style="${bookStyle(b)}"><span class="book-pic${b.photo ? ' framed' : ''}">${bookPic(b.icon, b.color)}${b.photo ? `<img class="photo" data-photo="${esc(b.photo)}" alt="">` : ''}</span><span class="book-title">${esc(b.title)}</span></span>
           <span class="book-meta">${t('recipeCount', recipesIn(all, b).length)}</span></a>`).join('')}
         ${list_.length ? '' : `<a class="book-card" href="#/bnew"><span class="book new">${svg(I.plus, 26)}<span class="book-title">${t('newBook')}</span></span></a>`}
       </div>
@@ -291,14 +296,14 @@ const colorChoices = (current) => [...new Set([...BOOK_COLORS, ...S.books().map(
   .filter((c) => BOOK_COLORS.includes(c) || /^#[0-9a-fA-F]{6}$/.test(c || '')).map((c) => (c.startsWith('#') ? c.toUpperCase() : c)))];
 const swatch = (c, on) => { const label = BOOK_COLORS.includes(c) ? t('color_' + c) : t('colorOwn'); return `<label class="swatch" style="background:${bookPalette(c).bg}" title="${label}"><input type="radio" name="color" value="${esc(c)}"${on ? ' checked' : ''} aria-label="${label}"><span aria-hidden="true">${svg(I.check, 16)}</span></label>`; };
 
-function coverField(b, color) {
+function coverField(b, color, icon) {
   const canSync = !!S.syncConfig();
   const pending = ui.pendingPhoto;
   const has = pending instanceof Blob || (pending !== 'remove' && b && b.photo);
   const img = pending instanceof Blob ? `<img class="photo loaded" src="${esc(ui.pendingPhotoUrl)}" alt="">` : pending !== 'remove' && b && b.photo ? `<img class="photo" data-photo="${esc(b.photo)}" alt="">` : '';
   const pal = bookPalette(color || 'grape');
   const label = has ? t('photoChange') : t('photoAdd');
-  const inner = `${pot(pal.tone)}${img}`;
+  const inner = `${bookPic(icon, color || 'grape')}${img}`;
   return `<div class="form-photo">
       <span class="form-label">${t('bookCover')}</span>
       <div class="form-photo-wrap">
@@ -318,7 +323,8 @@ function bookForm(id) {
   const confirm = ui.confirmDelete === 'book:' + id;
   return `<form class="form" data-form="book" data-id="${esc(id || '')}">
     <header class="page-head"><h1>${b ? t('editBook') : t('newBook')}</h1></header>
-    ${coverField(b, v.color)}
+    ${coverField(b, v.color, v.icon)}
+    ${iconPicker(v.icon, [t('iconPot'), pot('var(--text)')], t('fIconBookHint'))}
     <label>${t('fTitle')}<input name="title" required value="${esc(v.title)}" placeholder="${t('bookTitlePh')}"></label>
     <div class="field"><span class="form-label" id="color-label">${t('bookColor')}</span>
       <div class="colors" role="radiogroup" aria-labelledby="color-label">
@@ -378,10 +384,7 @@ function detail(id) {
       <a class="btn round" href="${esc(ui.backTo || '#/')}" aria-label="${t('back')}" title="${t('back')}">${svg(I.back)}</a>
       ${r.sourceUrl ? `<a class="btn" href="${esc(safeUrl(r.sourceUrl))}" target="_blank" rel="noopener noreferrer">${svg(src === 'Web' ? I.link : I.play, 14)}${esc(src)}</a>` : ''}
     </div>
-    <div class="hero" style="background:${tint(r.id)}">${placeholder(r)}${photo(r)}
-      <label class="float-btn bottom" title="${r.photo ? t('photoChange') : t('photoAdd')}">${svg(I.camera, 16)}<span>${r.photo ? t('photoChange') : t('photoAdd')}</span><input type="file" id="photo-file" data-id="${esc(id)}" accept="image/*" hidden></label>
-      ${r.photo ? `<button class="float-btn bottom-left" data-action="photo-remove" data-id="${esc(id)}" aria-label="${t('photoRemove')}" title="${t('photoRemove')}">${svg(I.trash, 16)}</button>` : ''}
-    </div>
+    <div class="hero" style="background:${tint(r.id)}">${placeholder(r)}${photo(r)}</div>
     <div class="sheet">
       <h1>${esc(r.title)}</h1>
       <div class="chips static">${r.time ? `<span class="chip on-p1">${svg(I.clock, 14)}${esc(r.time)}</span>` : ''}${(r.tags || []).map((g) => `<span class="chip on-p2">${esc(g)}</span>`).join('')}</div>
@@ -533,16 +536,17 @@ function photoField(r) {
     </div>`;
 }
 
-// placeholder icon for a recipe without photo: "Automatisch" follows the tags, any other choice is saved as `icon`
-function iconField(r) {
-  const cur = r && r.icon && ICONS[r.icon] ? r.icon : '';
-  const auto = iconFor({ ...(r || { tags: [], title: '' }), icon: '' }, ICONS);
+// placeholder icon without photo: the first tile (value '') is the default, any other choice is saved as `icon`
+function iconPicker(icon, [firstLabel, firstBody], hint) {
+  const cur = icon && ICONS[icon] ? icon : '';
   const tile = (key, label, body) => `<label class="icon-opt" title="${esc(label)}"><input type="radio" name="icon" value="${key}"${key === cur ? ' checked' : ''}><span class="icon-tile" style="background:${tint(key || 'auto')}">${body}</span><span class="icon-name">${esc(label)}</span></label>`;
   return `<fieldset class="form-icons"><legend class="form-label">${t('fIcon')}</legend>
-      <p class="hint">${t('fIconHint')}</p>
-      <div class="icon-row">${tile('', t('iconAuto'), iconSvg(auto))}${Object.entries(ICONS).map(([k, [label]]) => tile(k, label, iconSvg(k))).join('')}</div>
+      <p class="hint">${hint}</p>
+      <div class="icon-row">${tile('', firstLabel, firstBody)}${Object.entries(ICONS).map(([k, [label]]) => tile(k, label, iconSvg(k))).join('')}</div>
     </fieldset>`;
 }
+// recipe: "Automatisch" follows the tags
+const iconField = (r) => iconPicker(r && r.icon, [t('iconAuto'), iconSvg(iconFor({ ...(r || { tags: [], title: '' }), icon: '' }, ICONS))], t('fIconHint'));
 
 function edit(id) {
   const r = id ? S.recipe(id) : null;
@@ -735,7 +739,6 @@ app.addEventListener('click', (e) => {
     }
     case 'incoming-accept': acceptIncoming(); break;
     case 'incoming-discard': ui.incoming = null; location.hash = '#/'; break;
-    case 'photo-remove': S.removePhoto(id); toast(t('photoRemoved')); break;
     case 'form-photo-remove': ui.pendingPhoto = 'remove'; redrawPhotoField(); break;
     case 'book-cat': ui.bookCat[id] = el.dataset.key === '*' ? undefined : el.dataset.key; render(); break;
     case 'cat-add': {
@@ -833,7 +836,7 @@ app.addEventListener('change', async (e) => {
     redrawPhotoField();
     return;
   }
-  if (e.target.name === 'color' && e.target.closest('form[data-form=book]')) { redrawPhotoField(); return; }
+  if ((e.target.name === 'color' || e.target.name === 'icon') && e.target.closest('form[data-form=book]')) { redrawPhotoField(); return; }
   if (e.target.dataset.placeRecipe) { S.togglePlace(e.target.dataset.placeRecipe, e.target.dataset.placeBook, e.target.dataset.placeCat); return; }
   if (e.target.closest('#ing-list')) growIngList();
   if (e.target.id === 'staples') { S.setStaples(e.target.value); toast(t('saved')); }
@@ -848,19 +851,6 @@ app.addEventListener('change', async (e) => {
       toast(t('photoFailed'), 8000);
     }
     return;
-  }
-  if (e.target.id === 'photo-file' && e.target.files[0]) {
-    const file = e.target.files[0];
-    const id = e.target.dataset.id;
-    e.target.value = '';
-    if (!S.syncConfig()) { toast(t('photoNeedsSync'), 8000); return; }
-    toast(t('photoUploading'), 60000);
-    try {
-      await S.setPhoto(id, await shrink(file));
-      toast(t('photoSaved'));
-    } catch {
-      toast(t('photoFailed'), 8000);
-    }
   }
   if ((e.target.id === 'import-file' || e.target.id === 'backup-file') && e.target.files[0]) {
     try {
@@ -903,7 +893,7 @@ app.addEventListener('submit', async (e) => {
   }
   if (f.dataset.form === 'book') {
     const categories = [...f.querySelectorAll('[data-cat-id]')].map((i) => ({ id: i.dataset.catId || Math.random().toString(36).slice(2, 10), title: i.value.trim() })).filter((c) => c.title);
-    const id = S.saveBook({ ...(f.dataset.id ? { id: f.dataset.id } : {}), title: v.title.trim() || t('untitledBook'), color: v.color || 'grape', categories });
+    const id = S.saveBook({ ...(f.dataset.id ? { id: f.dataset.id } : {}), title: v.title.trim() || t('untitledBook'), color: v.color || 'grape', icon: v.icon && ICONS[v.icon] ? v.icon : undefined, categories });
     const pending = ui.pendingPhoto;
     ui.pendingPhoto = null;
     location.hash = '#/b/' + encodeURIComponent(id);

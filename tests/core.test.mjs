@@ -216,5 +216,9 @@ test('the chosen icon survives import and sharing, junk is dropped', () => {
   assert.equal('icon' in d.recipes[1], false);
   assert.equal(d.recipes[2].icon, 'neu-icon'); // unknown here, kept for a newer device
   assert.equal(makeShare(d.recipes).recipes[0].icon, 'steak');
-  assert.equal('icon' in makeShare(d.recipes).recipes[1], false);
+  assert.equal('icon' in makeShare(d.recipes).recipes[1], false);  const b = normalizeImport({ books: [{ id: 'x', title: 'X', icon: 'kuchen' }, { id: 'y', title: 'Y', icon: 'Böse!' }] }).books;
+  assert.equal(b[0].icon, 'kuchen');
+  assert.equal('icon' in b[1], false);
+  assert.equal(makeShare([], b[0]).books[0].icon, 'kuchen');
+  assert.equal('icon' in makeShare([], b[1]).books[0], false);
 });
