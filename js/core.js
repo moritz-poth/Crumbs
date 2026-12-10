@@ -211,14 +211,16 @@ const ICON_WORDS = [
   ['sauciere', ['sauce', 'soße', 'dip', 'dressing', 'pesto', 'hummus', 'aufstrich']],
   ['getraenk', ['getränk', 'cocktail', 'smoothie', 'drink', 'limonade', 'saft', 'tee', 'kaffee', 'shake']],
   ['eis', ['eis', 'sorbet', 'gelato', 'eiscreme']],
-  ['muffin', ['muffin', 'cupcake', 'dessert', 'nachspeise', 'pudding', 'mousse', 'creme']],
+  ['pudding', ['pudding', 'flan', 'panna', 'cotta']],
+  ['dessert', ['dessert', 'mousse', 'creme', 'crème', 'tiramisu', 'trifle', 'parfait']],
+  ['muffin', ['muffin', 'muffins', 'cupcake']],
   ['kuchen', ['kuchen', 'torte', 'cheesecake', 'tarte', 'brownie']],
   ['keks', ['keks', 'kekse', 'cookie', 'cookies', 'plätzchen']],
   ['brot', ['brot', 'brötchen', 'baguette', 'focaccia', 'zopf']],
   ['vorspeise', ['vorspeise', 'fingerfood', 'tapas', 'antipasti', 'häppchen']],
   ['beilage', ['beilage', 'gemüse', 'kartoffel', 'kartoffeln', 'pommes']],
 ];
-const ICON_COURSES = [['haube', ['hauptspeise', 'hauptgericht']], ['muffin', ['nachtisch', 'süßes']], ['vorspeise', ['snack']], ['brot', ['backwaren']]];
+const ICON_COURSES = [['haube', ['hauptspeise', 'hauptgericht']], ['dessert', ['nachtisch', 'nachspeise', 'süßes']], ['vorspeise', ['snack']], ['brot', ['backwaren']]];
 const words = (s) => String(s).toLowerCase().split(/[^a-zäöüß]+/).filter(Boolean);
 function iconIn(text, table) {
   const ws = words(text);

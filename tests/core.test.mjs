@@ -203,7 +203,12 @@ test('iconFor picks the placeholder from tags, title and a saved choice', () => 
   assert.equal(f('Pfannkuchen', ['Frühstück']), 'fruehstueck');
   assert.equal(f('Hähnchenbrust'), 'haehnchen');
   assert.equal(f('Etwas Feines', ['Hauptspeise']), 'haube');
-  assert.equal(f('Etwas Feines', ['Nachtisch']), 'muffin');
+  assert.equal(f('Etwas Feines', ['Nachtisch']), 'dessert');
+  assert.equal(f('Etwas Feines', ['Süßes']), 'dessert');
+  assert.equal(f('Vanillepudding'), 'pudding');
+  assert.equal(f('Panna cotta'), 'pudding');
+  assert.equal(f('Tiramisu', ['Nachtisch']), 'dessert');
+  assert.equal(f('Blaubeermuffins', ['Nachtisch']), 'muffin');
   assert.equal(f('Etwas Feines'), 'schuessel');
   assert.equal(f('Lasagne', [], 'kuchen'), 'kuchen');
   assert.equal(f('Lasagne', [], 'unknown-icon'), 'pasta'); // an icon of a newer version falls back to the tags

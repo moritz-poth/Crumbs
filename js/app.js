@@ -5,7 +5,7 @@ import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 
-export const VERSION = '0.13.0';
+export const VERSION = '0.14.0';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -76,7 +76,16 @@ function fit(el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeigh
 function redrawPhotoField() {
   const box = app.querySelector('.form-photo');
   const bookForm_ = app.querySelector('form[data-form=book]');
-  if (box && bookForm_) box.outerHTML = coverField(S.book(bookForm_.dataset.id), bookForm_.querySelector('input[name=color]:checked')?.value, bookForm_.querySelector('input[name=icon]:checked')?.value);
+  if (box && bookForm_) {
+    const color = bookForm_.querySelector('input[name=color]:checked')?.value;
+    const icon = bookForm_.querySelector('input[name=icon]:checked')?.value;
+    box.outerHTML = coverField(S.book(bookForm_.dataset.id), color, icon);
+    const row = bookForm_.querySelector('.icon-row');
+    const x = row.scrollLeft; // keep the picker where it was scrolled to
+    bookForm_.querySelector('.form-icons').outerHTML = bookIconField(icon, color || 'grape');
+    bookForm_.querySelector('.icon-row').scrollLeft = x;
+    if (document.activeElement === document.body) bookForm_.querySelector('input[name=icon]:checked')?.focus({ preventScroll: true });
+  }
   else if (box) box.outerHTML = photoField(S.recipe(app.querySelector('form[data-form=recipe]')?.dataset.id || ''));
   hydratePhotos();
 }
@@ -324,7 +333,7 @@ function bookForm(id) {
   return `<form class="form" data-form="book" data-id="${esc(id || '')}">
     <header class="page-head"><h1>${b ? t('editBook') : t('newBook')}</h1></header>
     ${coverField(b, v.color, v.icon)}
-    ${iconPicker(v.icon, [t('iconPot'), pot('var(--text)')], t('fIconBookHint'))}
+    ${bookIconField(v.icon, v.color)}
     <label>${t('fTitle')}<input name="title" required value="${esc(v.title)}" placeholder="${t('bookTitlePh')}"></label>
     <div class="field"><span class="form-label" id="color-label">${t('bookColor')}</span>
       <div class="colors" role="radiogroup" aria-labelledby="color-label">
@@ -340,7 +349,9 @@ function bookForm(id) {
     <div class="row actions">
       <button class="btn primary" type="submit">${t('save')}</button>
       <a class="btn" href="${b ? '#/b/' + encodeURIComponent(id) : '#/'}">${t('cancel')}</a>
-      ${b ? `<button type="button" class="btn${confirm ? ' danger' : ''}" data-action="delete-book" data-id="${esc(id)}">${confirm ? t('confirmDeleteBook') : t('deleteBook')}</button>` : ''}
+      ${!b ? '' : confirm
+        ? `<button type="button" class="btn danger end" data-action="delete-book" data-id="${esc(id)}">${svg(I.trash, 16)}${t('confirmDeleteBook')}</button>`
+        : `<button type="button" class="btn round end" data-action="delete-book" data-id="${esc(id)}" aria-label="${t('deleteBook')}" title="${t('deleteBook')}">${svg(I.trash)}</button>`}
     </div>
   </form>`;
 }
@@ -537,16 +548,20 @@ function photoField(r) {
 }
 
 // placeholder icon without photo: the first tile (value '') is the default, any other choice is saved as `icon`
-function iconPicker(icon, [firstLabel, firstBody], hint) {
+// look(key) → [tile background, icon]; the default look is the recipe one (own tint per icon)
+function iconPicker(icon, firstLabel, hint, look) {
   const cur = icon && ICONS[icon] ? icon : '';
-  const tile = (key, label, body) => `<label class="icon-opt" title="${esc(label)}"><input type="radio" name="icon" value="${key}"${key === cur ? ' checked' : ''}><span class="icon-tile" style="background:${tint(key || 'auto')}">${body}</span><span class="icon-name">${esc(label)}</span></label>`;
+  const tile = (key, label) => { const [bg, body] = look(key); return `<label class="icon-opt" title="${esc(label)}"><input type="radio" name="icon" value="${key}"${key === cur ? ' checked' : ''}><span class="icon-tile" style="background:${bg}">${body}</span><span class="icon-name">${esc(label)}</span></label>`; };
   return `<fieldset class="form-icons"><legend class="form-label">${t('fIcon')}</legend>
       <p class="hint">${hint}</p>
-      <div class="icon-row">${tile('', firstLabel, firstBody)}${Object.entries(ICONS).map(([k, [label]]) => tile(k, label, iconSvg(k))).join('')}</div>
+      <div class="icon-row">${tile('', firstLabel)}${Object.entries(ICONS).map(([k, [label]]) => tile(k, label)).join('')}</div>
     </fieldset>`;
 }
 // recipe: "Automatisch" follows the tags
-const iconField = (r) => iconPicker(r && r.icon, [t('iconAuto'), iconSvg(iconFor({ ...(r || { tags: [], title: '' }), icon: '' }, ICONS))], t('fIconHint'));
+const iconField = (r) => iconPicker(r && r.icon, t('iconAuto'), t('fIconHint'),
+  (k) => [tint(k || 'auto'), iconSvg(k || iconFor({ ...(r || { tags: [], title: '' }), icon: '' }, ICONS))]);
+// book: every tile in the book colour, the icons tone in tone like on the cover
+const bookIconField = (icon, color) => iconPicker(icon, t('iconPot'), t('fIconBookHint'), (k) => [bookPalette(color).bg, bookPic(k, color)]);
 
 function edit(id) {
   const r = id ? S.recipe(id) : null;
