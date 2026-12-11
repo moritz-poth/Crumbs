@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseIngredient, formatAmount, covers, checkRecipe, suggest, mergeData, normalizeImport, sourceLabel, iconFor, makeShare } from '../js/core.js';
+import { parseIngredient, parseRange, formatIngredient, formatAmount, covers, checkRecipe, suggest, mergeData, normalizeImport, sourceLabel, iconFor, makeShare } from '../js/core.js';
 import { ICONS } from '../js/icons.js';
 import { de } from '../js/i18n.js';
 
@@ -12,7 +12,7 @@ test('parseIngredient reads amounts, units and names', () => {
   assert.deepEqual(parseIngredient('½ Spitzkohl'), { amount: 0.5, unit: '', name: 'Spitzkohl' });
   assert.deepEqual(parseIngredient('- 2 Zwiebeln'), { amount: 2, unit: '', name: 'Zwiebeln' });
   assert.deepEqual(parseIngredient('Salz nach Geschmack'), { amount: null, unit: '', name: 'Salz nach Geschmack' });
-  assert.deepEqual(parseIngredient('2-3 Knoblauchzehen'), { amount: 2, unit: '', name: 'Knoblauchzehen' });
+  assert.deepEqual(parseIngredient('2-3 Knoblauchzehen'), { amount: 2, unit: '', name: 'Knoblauchzehen', amountMax: 3 });
   assert.deepEqual(parseIngredient('2 Liter Hafermilch'), { amount: 2, unit: 'l', name: 'Hafermilch' });
   assert.equal(parseIngredient('   '), null);
 });
@@ -226,4 +226,20 @@ test('the chosen icon survives import and sharing, junk is dropped', () => {
   assert.equal('icon' in b[1], false);
   assert.equal(makeShare([], b[0]).books[0].icon, 'kuchen');
   assert.equal('icon' in makeShare([], b[1]).books[0], false);
+});
+
+test('amount ranges: parsed, scaled, kept on import, dropped when not a range', () => {
+  assert.deepEqual(parseRange('2-3'), { amount: 2, amountMax: 3 });
+  assert.deepEqual(parseRange('150 – 200'), { amount: 150, amountMax: 200 });
+  assert.deepEqual(parseRange('1/2 bis 1'), { amount: 0.5, amountMax: 1 });
+  assert.deepEqual(parseRange('3-2'), { amount: null }); // upside down is no range
+  assert.deepEqual(parseRange('1,5'), { amount: 1.5 });
+  assert.deepEqual(parseIngredient('2–3 Eier'), { amount: 2, unit: '', name: 'Eier', amountMax: 3 });
+  assert.equal(formatIngredient({ amount: 2, amountMax: 3, unit: '' }), '2–3 Stk.');
+  assert.equal(formatIngredient({ amount: 150, amountMax: 200, unit: 'g' }, 2), '300–400 g');
+  const d = normalizeImport({ recipes: [{ id: 'a', title: 'A', ingredients: [
+    { amount: 2, amountMax: 3, unit: '', name: 'Eier' }, { amount: 2, amountMax: 1, unit: '', name: 'Äpfel' }, { amount: null, amountMax: 3, unit: '', name: 'Salz' }] }] });
+  assert.equal(d.recipes[0].ingredients[0].amountMax, 3);
+  assert.equal('amountMax' in d.recipes[0].ingredients[1], false);
+  assert.equal('amountMax' in d.recipes[0].ingredients[2], false);
 });

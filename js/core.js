@@ -35,16 +35,26 @@ export function parseAmount(text) {
   return null;
 }
 
+// "2-3", "2 – 3", "1/2 bis 1" → { amount, amountMax }; a single amount (or none) has no amountMax
+export function parseRange(text) {
+  const m = String(text ?? '').match(/^(.+?)\s*(?:-|–|—|bis)\s*(.+)$/);
+  const a = m && parseAmount(m[1]);
+  const b = m && parseAmount(m[2]);
+  return a !== null && b !== null && b > a ? { amount: a, amountMax: b } : { amount: parseAmount(text) };
+}
+
 // "400 ml Kokosmilch" → { amount: 400, unit: 'ml', name: 'Kokosmilch' }; accepts "1/2", "1,5", "1½", "½", bullets.
 export function parseIngredient(line) {
   let s = String(line).trim().replace(/^[-*•·]\s*/, '');
   if (!s) return null;
   let amount = null;
+  let max = null;
   let m;
   if ((m = s.match(/^(\d+)\s*\/\s*(\d+)\s*/))) {
     amount = Number(m[1]) / Number(m[2]);
-  } else if ((m = s.match(/^(\d+(?:[.,]\d+)?)\s*([½¼¾⅓⅔⅛])?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*/))) {
+  } else if ((m = s.match(/^(\d+(?:[.,]\d+)?)\s*([½¼¾⅓⅔⅛])?(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*/))) {
     amount = Number(m[1].replace(',', '.')) + (m[2] ? FRACTIONS[m[2]] : 0);
+    if (m[3] && Number(m[3].replace(',', '.')) > amount) max = Number(m[3].replace(',', '.'));
   } else if ((m = s.match(/^([½¼¾⅓⅔⅛])\s*/))) {
     amount = FRACTIONS[m[1]];
   }
@@ -57,7 +67,7 @@ export function parseIngredient(line) {
   }
   const name = s.trim();
   if (!name) return { amount: null, unit: '', name: String(line).trim() };
-  return { amount, unit, name };
+  return { amount, unit, name, ...(max !== null ? { amountMax: max } : {}) };
 }
 
 export function formatAmount(n) {
@@ -70,10 +80,13 @@ export function formatAmount(n) {
   return (n < 10 ? n.toFixed(1) : String(Math.round(n))).replace('.', ',');
 }
 
-// "500 g", "2 Stk." – an amount without unit counts pieces
+// "2", "2–3"
+export const formatRange = (ing, factor = 1) => formatAmount(ing.amount * factor) + (ing.amountMax ? `–${formatAmount(ing.amountMax * factor)}` : '');
+
+// "500 g", "2–3 Stk." – an amount without unit counts pieces
 export function formatIngredient(ing, factor = 1) {
   const has = ing.amount !== null && ing.amount !== undefined;
-  return [has ? formatAmount(ing.amount * factor) : '', normalizeUnit(ing.unit) || (has ? 'Stk.' : '')].filter(Boolean).join(' ');
+  return [has ? formatRange(ing, factor) : '', normalizeUnit(ing.unit) || (has ? 'Stk.' : '')].filter(Boolean).join(' ');
 }
 
 // --- matching "what can I cook" ---
@@ -247,7 +260,10 @@ function cleanIngredient(i) {
   let out = null;
   if (typeof i === 'string') out = parseIngredient(i);
   else if (i && typeof i === 'object' && typeof i.text === 'string') out = parseIngredient(i.text);
-  else if (i && typeof i === 'object') out = { amount: Number.isFinite(i.amount) ? i.amount : null, unit: String(i.unit || ''), name: String(i.name || '') };
+  else if (i && typeof i === 'object') {
+    out = { amount: Number.isFinite(i.amount) ? i.amount : null, unit: String(i.unit || ''), name: String(i.name || '') };
+    if (out.amount !== null && Number.isFinite(i.amountMax) && i.amountMax > out.amount) out.amountMax = i.amountMax;
+  }
   if (out && i && typeof i === 'object' && i.group) out.group = String(i.group);
   return out;
 }

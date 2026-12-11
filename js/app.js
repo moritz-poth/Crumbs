@@ -1,11 +1,11 @@
 import * as S from './store.js';
 import { t, de } from './i18n.js';
-import { checkRecipe, suggest, formatIngredient, formatAmount, normalizeUnit, parseAmount, UNIT_GROUPS, sourceLabel, iconFor, recipesIn, BOOK_COLORS, bookPalette, makeShare, unpackShare } from './core.js';
+import { checkRecipe, suggest, formatIngredient, formatRange, normalizeUnit, parseRange, UNIT_GROUPS, sourceLabel, iconFor, recipesIn, BOOK_COLORS, bookPalette, makeShare, unpackShare } from './core.js';
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 
-export const VERSION = '0.14.0';
+export const VERSION = '0.15.0';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -115,7 +115,7 @@ const removeBtn = `<button type="button" class="ing-x" data-action="ing-remove" 
 const ingRow = (i = {}) => `<li class="ing-row">
     <span class="field-x"><input data-f="name" value="${esc(i.name || '')}" placeholder="${t('fIngName')}" aria-label="${t('fIngName')}" autocomplete="off">${removeBtn}</span>
     ${unitSelect(i.unit)}
-    <input data-f="amount" value="${esc(formatAmount(i.amount))}" placeholder="${t('fAmount')}" aria-label="${t('fAmount')}" inputmode="decimal" autocomplete="off">
+    <input data-f="amount" value="${esc((i.amount ?? null) !== null ? formatRange(i) : '')}" placeholder="${t('fAmount')}" aria-label="${t('fAmount')}" autocomplete="off">
     </li>`;
 const groupRow = (title = '') => `<li class="ing-row group"><span class="field-x"><input data-f="group" value="${esc(title)}" placeholder="${t('fGroupPh')}" aria-label="${t('fGroup')}" autocomplete="off">${removeBtn}</span></li>`;
 
@@ -152,9 +152,11 @@ function readIngList(form) {
     const f = (k) => (li.querySelector(`[data-f=${k}]`) || {}).value?.trim() || '';
     if (li.classList.contains('group')) { group = f('group'); continue; }
     if (!f('name')) continue;
-    const amount = parseAmount(f('amount'));
+    const { amount, amountMax } = parseRange(f('amount'));
+    // an amount that is no number ("etwas", "1 Prise") stays in front of the name instead of getting lost
+    const name = amount === null && f('amount') ? `${f('amount')} ${f('name')}` : f('name');
     // an amount without unit counts pieces
-    out.push({ amount, unit: f('unit') || (amount !== null ? 'Stk.' : ''), name: f('name'), ...(group ? { group } : {}) });
+    out.push({ amount, ...(amountMax ? { amountMax } : {}), unit: f('unit') || (amount !== null ? 'Stk.' : ''), name, ...(group ? { group } : {}) });
   }
   return out;
 }
@@ -711,7 +713,7 @@ function addToShopping(r, onlyMissing) {
   const pantry = S.pantry().map((p) => p.name);
   const list_ = onlyMissing && pantry.length ? checkRecipe(r, pantry, S.staples()).missing : r.ingredients || [];
   const already = new Set(S.shopping().filter((s) => s.recipeId === r.id && !s.done).map((s) => s.name.toLowerCase()));
-  const items = list_.filter((i) => !already.has(i.name.toLowerCase())).map((i) => ({ name: i.name, qty: formatIngredient(i, factor), recipeId: r.id }));
+  const items = list_.filter((i) => !already.has(i.name.toLowerCase())).map((i) => ({ name: i.name, qty: formatIngredient({ ...i, amount: i.amountMax ?? i.amount, amountMax: undefined }, factor), recipeId: r.id })); // a range buys the upper end
   if (items.length) S.addShopping(items);
   toast(items.length ? t('addedToList', items.length) : t('alreadyOnList'));
 }

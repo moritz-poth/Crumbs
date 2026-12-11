@@ -175,7 +175,7 @@ export function addShopping(items) {
 export function addShoppingText(text) {
   const p = parseIngredient(text);
   if (!p) return;
-  addShopping([{ name: p.name, qty: [p.amount ?? '', p.unit].filter((x) => x !== '').join(' ') }]);
+  addShopping([{ name: p.name, qty: [p.amountMax ?? p.amount ?? '', p.unit].filter((x) => x !== '').join(' ') }]);
 }
 
 export function toggleShopping(id) {

@@ -141,7 +141,7 @@ h2 { margin: 22px 0 10px; font-size: 20px; font-weight: 700; }
 .ing { list-style: none; margin: 0; padding: 4px 16px; }
 .ing li { display: flex; align-items: center; gap: 12px; min-height: 46px; border-bottom: 1px solid var(--line-soft); }
 .ing li:last-child { border-bottom: 0; }
-.ing .amt { width: 76px; flex: none; font-weight: 700; }
+.ing .amt { min-width: 76px; flex: none; font-weight: 700; white-space: nowrap; } /* ranges like "150–200 g" stay on one line */
 .ing .name { flex: 1; }
 .mark { flex: none; width: 20px; height: 20px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; }
 .mark.have { background: var(--accent); color: #fff; }
@@ -320,7 +320,7 @@ img.photo.loaded { opacity: 1; }
 /* ingredient rows in the recipe form: product · unit · amount · remove */
 .form-ings { display: grid; gap: 8px; }
 #ing-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.ing-row { display: grid; grid-template-columns: minmax(0, 1fr) 86px 76px; gap: 6px; align-items: center; }
+.ing-row { display: grid; grid-template-columns: minmax(0, 1fr) 86px 92px; gap: 6px; align-items: center; }
 .ing-row.group { grid-template-columns: minmax(0, 1fr); margin-top: 8px; }
 .ing-row.group input { font-weight: 700; }
 .ing-row input, .ing-row select { width: 100%; min-width: 0; margin: 0; }

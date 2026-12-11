@@ -42,3 +42,5 @@ deletions are tombstones (`deleted: true`).
   when they sync – update all devices before picking icons by hand.
   Cookbooks may carry `icon` too (0.13.0, book form; default the pot). Versions < 0.13.0 drop a book's `icon`.
   Photos are added and removed only in the edit forms, not on the recipe page.
+- Amount ranges (0.15.0): an ingredient may carry `amountMax` (> amount), shown "2–3", scaled with servings;
+  the shopping list takes the upper end. Versions < 0.15.0 drop `amountMax` – update all devices before entering ranges.
