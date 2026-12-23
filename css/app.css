@@ -103,6 +103,8 @@ h2 { margin: 22px 0 10px; font-size: 20px; font-weight: 700; }
 .chips { display: flex; gap: 8px; margin: 14px 0 18px; overflow-x: auto; scrollbar-width: none; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; margin: 10px 0 0; }
 .chips.static { flex-wrap: wrap; margin: 10px 0 0; }
+/* phone: a scrolling chip row runs to the screen edges (like the variant columns) instead of being cut at the page padding */
+@media (max-width: 899px) { .chips:not(.wrap):not(.static) { margin-inline: -20px; padding-inline: 20px; scroll-padding-inline: 20px; } }
 .chip { flex: none; height: 34px; padding: 0 14px; border-radius: 17px; border: 0; background: var(--p1); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .chip:nth-child(even) { background: var(--p2); }
 .chip.on { background: var(--text); color: var(--ground); font-weight: 700; }

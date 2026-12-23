@@ -51,3 +51,4 @@ deletions are tombstones (`deleted: true`).
   (`js/vendor/sortable.esm.js`, MIT, 1.15.7, vendored for offline use; `initShopSort()` after each render, group 'shop',
   hold 300 ms on touch, `forceFallback`), `S.moveShopping` stores list + order. Store-driven redraws wait while editing
   or dragging. Versions < 0.16.0 drop `list`, `order` and `shopLists` when they sync – update all devices first.
+- No history entries (0.18.1): every page change goes through `go()` = `location.replace`, a window click handler does the same for `<a href="#…">`. The back swipe (iPhone) / two-finger swipe (Mac) then has nothing to go back to – use `go()`, never `location.hash =`.

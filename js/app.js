@@ -6,7 +6,7 @@ import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 import Sortable from './vendor/sortable.esm.js';
 
-export const VERSION = '0.18.0';
+export const VERSION = '0.18.1';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -43,6 +43,15 @@ const iconSvg = (key) => `<svg class="bowl" viewBox="0 0 120 80" stroke="var(--t
 const placeholder = (r) => iconSvg(iconFor(r, ICONS));
 
 // ---------- routing ----------
+// pages replace each other instead of piling up in the history: the back swipe (iPhone) and the two-finger
+// swipe (Mac) then have nothing to go back to – navigation only via the app's own buttons
+const go = (hash) => location.replace(hash);
+addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a[href^="#"]');
+  if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
+  e.preventDefault();
+  go(a.getAttribute('href'));
+});
 function route() {
   const h = location.hash.replace(/^#\/?/, '');
   const [view, id, extra] = h.split('/');
@@ -806,7 +815,7 @@ app.addEventListener('click', (e) => {
     case 'to-shopping': addToShopping(S.recipe(id), true); break;
     case 'soon-to-shopping': addToShopping(S.recipe(id), true); break;
     case 'delete':
-      if (ui.confirmDelete === id) { ui.confirmDelete = null; S.deleteRecipe(id); location.hash = '#/'; toast(t('deleted')); } else { ui.confirmDelete = id; render(); }
+      if (ui.confirmDelete === id) { ui.confirmDelete = null; S.deleteRecipe(id); go('#/'); toast(t('deleted')); } else { ui.confirmDelete = id; render(); }
       break;
     case 'pantry-remove': S.removePantry(id); break;
     case 'pantry-clear': S.clearPantry(); break;
@@ -828,7 +837,7 @@ app.addEventListener('click', (e) => {
       break;
     }
     case 'incoming-accept': acceptIncoming(); break;
-    case 'incoming-discard': ui.incoming = null; location.hash = '#/'; break;
+    case 'incoming-discard': ui.incoming = null; go('#/'); break;
     case 'form-photo-remove': ui.pendingPhoto = 'remove'; redrawPhotoField(); break;
     case 'book-cat': ui.bookCat[id] = el.dataset.key === '*' ? undefined : el.dataset.key; render(); break;
     case 'cat-add': {
@@ -851,7 +860,7 @@ app.addEventListener('click', (e) => {
     }
     case 'bundle-with': {
       const vid = S.bundleWith(id, el.dataset.other);
-      if (vid) { location.hash = '#/v/' + encodeURIComponent(vid); toast(t('bundleJoined')); }
+      if (vid) { go('#/v/' + encodeURIComponent(vid)); toast(t('bundleJoined')); }
       break;
     }
     case 'favorite': { const v = S.bundle(id); if (v) S.saveBundle({ id, favorite: v.favorite === el.dataset.recipe ? '' : el.dataset.recipe }); break; }
@@ -860,15 +869,15 @@ app.addEventListener('click', (e) => {
       if (!from) break;
       const nid = S.copyVariant(id, from.id, de.myVariant(from.title), de.basedOn(from.title) + (from.notes ? '\n\n' + from.notes : ''));
       ui.draft = { id: nid, back: '#/v/' + encodeURIComponent(id) }; // leaving the form without saving removes it again
-      location.hash = '#/edit/' + encodeURIComponent(nid);
+      go('#/edit/' + encodeURIComponent(nid));
       break;
     }
     case 'unbundle': S.unbundle(id); toast(t('unbundled')); break;
     case 'delete-bundle':
-      if (ui.confirmDelete === 'bundle:' + id) { ui.confirmDelete = null; S.deleteBundle(id); location.hash = ui.vBack || '#/'; toast(t('bundleDeleted')); } else { ui.confirmDelete = 'bundle:' + id; render(); }
+      if (ui.confirmDelete === 'bundle:' + id) { ui.confirmDelete = null; S.deleteBundle(id); go(ui.vBack || '#/'); toast(t('bundleDeleted')); } else { ui.confirmDelete = 'bundle:' + id; render(); }
       break;
     case 'delete-book':
-      if (ui.confirmDelete === 'book:' + id) { ui.confirmDelete = null; S.deleteBook(id); location.hash = '#/'; toast(t('bookDeleted')); } else { ui.confirmDelete = 'book:' + id; render(); }
+      if (ui.confirmDelete === 'book:' + id) { ui.confirmDelete = null; S.deleteBook(id); go('#/'); toast(t('bookDeleted')); } else { ui.confirmDelete = 'book:' + id; render(); }
       break;
       break;
   }
@@ -959,7 +968,7 @@ app.addEventListener('change', async (e) => {
     try {
       const text = await e.target.files[0].text();
       const shared = unpackShare(text);
-      if (shared) { ui.incoming = shared; location.hash = '#/empfangen'; } else toast(t('imported', S.importJson(text)));
+      if (shared) { ui.incoming = shared; go('#/empfangen'); } else toast(t('imported', S.importJson(text)));
     } catch {
       toast(t('importFailed'), 8000);
     }
@@ -989,7 +998,7 @@ app.addEventListener('submit', async (e) => {
     delete ui.servings[id];
     const pending = ui.pendingPhoto;
     ui.pendingPhoto = null;
-    location.hash = '#/r/' + encodeURIComponent(id);
+    go('#/r/' + encodeURIComponent(id));
     if (pending === 'remove') S.removePhoto(id);
     if (pending instanceof Blob) {
       toast(t('photoUploading'), 60000);
@@ -1001,7 +1010,7 @@ app.addEventListener('submit', async (e) => {
     const id = S.saveBook({ ...(f.dataset.id ? { id: f.dataset.id } : {}), title: v.title.trim() || t('untitledBook'), color: v.color || 'grape', icon: v.icon && ICONS[v.icon] ? v.icon : undefined, categories });
     const pending = ui.pendingPhoto;
     ui.pendingPhoto = null;
-    location.hash = '#/b/' + encodeURIComponent(id);
+    go('#/b/' + encodeURIComponent(id));
     if (pending === 'remove') S.setBookPhoto(id, null);
     if (pending instanceof Blob) {
       toast(t('photoUploading'), 60000);
@@ -1010,7 +1019,7 @@ app.addEventListener('submit', async (e) => {
   }
   if (f.dataset.form === 'bundle') {
     S.saveBundle({ id: f.dataset.id, title: v.title.trim() || t('untitled'), notes: v.notes.trim() });
-    location.hash = '#/v/' + encodeURIComponent(f.dataset.id);
+    go('#/v/' + encodeURIComponent(f.dataset.id));
     toast(t('saved'));
   }
   if (f.dataset.form === 'sync') {
@@ -1094,7 +1103,7 @@ async function acceptIncoming() {
   if (!s) return;
   ui.incoming = null;
   S.addShared(s);
-  location.hash = s.books.length ? `#/b/${encodeURIComponent(s.books[0].id)}` : s.recipes.length === 1 ? `#/r/${encodeURIComponent(s.recipes[0].id)}` : '#/';
+  go(s.books.length ? `#/b/${encodeURIComponent(s.books[0].id)}` : s.recipes.length === 1 ? `#/r/${encodeURIComponent(s.recipes[0].id)}` : '#/');
   const photos = S.syncConfig() ? Object.entries(s.photos) : [];
   let failed = 0;
   for (const [n, [id, src]] of photos.entries()) {
