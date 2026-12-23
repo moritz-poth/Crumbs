@@ -6,7 +6,7 @@ import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 import Sortable from './vendor/sortable.esm.js';
 
-export const VERSION = '0.19.0';
+export const VERSION = '0.19.1';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -678,9 +678,9 @@ function shop() {
     }
     const head = editing === 'list:' + l.id
       ? `<form class="list-form" data-form="shop-list" data-id="${esc(l.id)}"><input id="sl-name" name="title" value="${esc(l.title)}" aria-label="${t('listName')}" enterkeyhint="done"><button type="submit" hidden></button></form>`
-      : `<button class="list-name" data-action="shop-edit-list" data-id="${esc(l.id)}" aria-label="${t('renameList', l.title)}">${esc(l.title)}</button> <span class="muted count">· ${list_.filter((i) => !i.done).length}</span>`;
+      : `<span class="dot" style="background:${tint(l.id)}"></span><button class="list-name" data-action="shop-edit-list" data-id="${esc(l.id)}" aria-label="${t('renameList', l.title)}">${esc(l.title)}</button>`;
     return `<section class="card-box shop-group shop-list" data-list-id="${esc(l.id)}">
-      <h2 class="list-title" aria-description="${t('listDragHint')}">${head}${x('shop-list-del', l.id, t('deleteList', l.title))}</h2>
+      <h2 class="group-title list-title" aria-description="${t('listDragHint')}">${head}${x('shop-list-del', l.id, t('deleteList', l.title))}</h2>
       <ul data-list="${esc(l.id)}">${list_.map(itemRow).join('')}${addRow(l.id)}</ul>
     </section>`;
   };
