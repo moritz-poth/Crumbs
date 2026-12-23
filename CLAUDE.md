@@ -45,8 +45,9 @@ deletions are tombstones (`deleted: true`).
 - Amount ranges (0.15.0): an ingredient may carry `amountMax` (> amount), shown "2–3", scaled with servings;
   the shopping list takes the upper end. Versions < 0.15.0 drop `amountMax` – update all devices before entering ranges.
 - Shop lists (0.16.0): `shopLists` = `{ id, title, createdAt }` (one per shop, merged like books); a shopping item carries
-  `list` ('' = general list, grouped by recipe as before) and `order` (manual place). Since 0.17.0 directly in the list:
-  hold a row ~0.35 s and drag it (also into another list, `S.moveShopping`; window listeners, a non-passive touchmove
-  stops iOS scrolling while held, the click after the release is swallowed), × deletes with undo, Alt+arrows move by
-  keyboard. "Bearbeiten" is left for item text, the list menu and renaming/deleting lists; it skips store-driven
-  redraws. Versions < 0.16.0 drop `list`, `order` and `shopLists` when they sync – update all devices first.
+  `list` ('' = general list, grouped by recipe as before) and `order` (manual place). Since 0.18.0 no edit mode: circle =
+  done, tap the name = inline fields for name + amount (blur/Enter saves, Escape cancels; `ui.shopEditing`), × deletes
+  with undo, tap a list title = rename, its × deletes the list (items go back to Sonstiges). Moving rows uses SortableJS
+  (`js/vendor/sortable.esm.js`, MIT, 1.15.7, vendored for offline use; `initShopSort()` after each render, group 'shop',
+  hold 300 ms on touch, `forceFallback`), `S.moveShopping` stores list + order. Store-driven redraws wait while editing
+  or dragging. Versions < 0.16.0 drop `list`, `order` and `shopLists` when they sync – update all devices first.

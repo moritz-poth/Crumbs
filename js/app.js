@@ -4,8 +4,9 @@ import { checkRecipe, suggest, formatIngredient, formatRange, normalizeUnit, par
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
+import Sortable from './vendor/sortable.esm.js';
 
-export const VERSION = '0.17.1';
+export const VERSION = '0.18.0';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -57,6 +58,7 @@ function render() {
   if (focused) document.getElementById(focused)?.focus();
   setTopColor(r);
   hydratePhotos();
+  initShopSort();
   app.querySelectorAll('#step-list textarea').forEach(fit);
   // no Safari AutoFill: in the Mac web app it asks for the login keychain on every text field
   app.querySelectorAll('input:not([autocomplete]), textarea:not([autocomplete])').forEach((x) => x.setAttribute('autocomplete', 'off'));
@@ -619,13 +621,14 @@ function cook() {
 }
 
 // ---------- shopping list ----------
-// general list (grouped by recipe) + one list per shop; "Bearbeiten" turns rows into fields: rename, move, delete, drag
+// general list (grouped by recipe) + one list per shop. Circle = done, name = edit name and amount, × = delete,
+// hold (finger) or drag (mouse) = move, also into another list (SortableJS, set up in initShopSort after each render)
 function shop() {
   const items = S.shopping();
   const lists = S.shopLists();
   const known = new Set(lists.map((l) => l.id));
   const open = items.filter((i) => !i.done).length;
-  const edit = ui.shopEdit;
+  const editing = ui.shopEditing; // item id, or 'list:<id>' while a list is renamed
   const sorted = (arr) => arr.map((x, i) => [x, i]).sort((a, b) => (a[0].order ?? Infinity) - (b[0].order ?? Infinity) || a[1] - b[1]).map((x) => x[0]);
   const general = sorted(items.filter((i) => !known.has(i.list)));
   const groups = new Map();
@@ -636,98 +639,81 @@ function shop() {
   }
   const order = [...groups.keys()].filter((k) => k !== 'other');
   const title = (k) => (k === 'gone' ? t('fromRecipe') : S.recipe(k).title);
-  const listSelect = (i) => `<select data-shop-list="${esc(i.id)}" aria-label="${t('moveTo')}">
-      <option value=""${known.has(i.list) ? '' : ' selected'}>${t('listGeneral')}</option>
-      ${lists.map((l) => `<option value="${esc(l.id)}"${l.id === i.list ? ' selected' : ''}>${esc(l.title)}</option>`).join('')}</select>`;
-  // normal mode: tap = done, hold + drag = move (also into another list), × = delete. Edit mode: text, list menu
-  const itemRow = (i) => edit
-    ? `<li class="edit-row" data-id="${esc(i.id)}">
-        <div class="edit-fields"><div class="edit-line">
-          <input id="si-n-${esc(i.id)}" data-shop-field="name" data-id="${esc(i.id)}" value="${esc(i.name)}" aria-label="${t('itemName')}">
-          <input id="si-q-${esc(i.id)}" data-shop-field="qty" data-id="${esc(i.id)}" value="${esc(i.qty)}" placeholder="${t('itemQty')}" aria-label="${t('itemQty')}" class="qty-in"></div>
-          ${listSelect(i)}</div></li>`
-    : `<li class="shop-item" data-id="${esc(i.id)}"><button class="check-row${i.done ? ' done' : ''}" data-action="toggle" data-id="${esc(i.id)}" aria-pressed="${i.done ? 'true' : 'false'}" aria-description="${t('dragHint')}">
-      <span class="circle" aria-hidden="true">${i.done ? svg(I.check, 14, 'stroke-width="3.2"') : ''}</span>
-      <span class="name">${esc(i.name)}</span><span class="qty">${esc(i.qty)}</span></button>
-      <button class="ing-x shop-x" data-action="shop-del" data-id="${esc(i.id)}" aria-label="${t('deleteItemX', i.name)}" title="${t('deleteItem')}"><span>${svg(I.x, 10, 'stroke-width="3"')}</span></button></li>`;
-  const addRow = (list) => edit ? '' : `<li><label class="add-row">${svg(I.plus, 22)}<input id="shop-input-${esc(list || 'g')}" class="shop-add" data-list="${esc(list)}" placeholder="${t('shopPh')}" aria-label="${t('shopLabel')}" enterkeyhint="done"></label></li>`;
+  const x = (action, id, label) => `<button class="ing-x shop-x" data-action="${action}" data-id="${esc(id)}" aria-label="${label}" title="${label}"><span>${svg(I.x, 10, 'stroke-width="3"')}</span></button>`;
+  const circle = (i) => `<button class="circle-btn${i.done ? ' done' : ''}" data-action="toggle" data-id="${esc(i.id)}" aria-pressed="${i.done ? 'true' : 'false'}" aria-label="${t('toggleItem', i.name)}">
+      <span class="circle" aria-hidden="true">${i.done ? svg(I.check, 14, 'stroke-width="3.2"') : ''}</span></button>`;
+  const itemRow = (i) => i.id === editing
+    ? `<li class="shop-item editing${i.done ? ' done' : ''}" data-id="${esc(i.id)}">${circle(i)}
+        <form class="shop-form" data-form="shop-item" data-id="${esc(i.id)}">
+          <input id="se-name" name="name" value="${esc(i.name)}" aria-label="${t('itemName')}" enterkeyhint="done">
+          <input id="se-qty" name="qty" class="qty-in" value="${esc(i.qty)}" placeholder="${t('itemQty')}" aria-label="${t('itemQty')}" enterkeyhint="done">
+          <button type="submit" hidden></button></form>
+        ${x('shop-del', i.id, t('deleteItemX', i.name))}</li>`
+    : `<li class="shop-item${i.done ? ' done' : ''}" data-id="${esc(i.id)}">${circle(i)}
+        <button class="shop-text" data-action="shop-edit-item" data-id="${esc(i.id)}" aria-label="${t('editItem', i.name)}" aria-description="${t('dragHint')}">
+          <span class="name">${esc(i.name)}</span><span class="qty">${esc(i.qty)}</span></button>
+        ${x('shop-del', i.id, t('deleteItemX', i.name))}</li>`;
+  const addRow = (list) => `<li class="add-li"><label class="add-row">${svg(I.plus, 22)}<input id="shop-input-${esc(list || 'g')}" class="shop-add" data-list="${esc(list)}" placeholder="${t('shopPh')}" aria-label="${t('shopLabel')}" enterkeyhint="done"></label></li>`;
   const group = (k, list_) => `<section class="card-box shop-group">
       <h2 class="group-title"><span class="dot" style="background:${k === 'other' ? 'var(--p2)' : tint(k)}"></span>${esc(k === 'other' ? t('other') : title(k))}</h2>
       <ul data-list="">${list_.map(itemRow).join('')}${k === 'other' ? addRow('') : ''}</ul>
     </section>`;
   const shopCard = (l) => {
     const list_ = sorted(items.filter((i) => i.list === l.id));
+    const head = editing === 'list:' + l.id
+      ? `<form class="list-form" data-form="shop-list" data-id="${esc(l.id)}"><input id="sl-name" name="title" value="${esc(l.title)}" aria-label="${t('listName')}" enterkeyhint="done"><button type="submit" hidden></button></form>`
+      : `<button class="list-name" data-action="shop-edit-list" data-id="${esc(l.id)}" aria-label="${t('renameList', l.title)}">${esc(l.title)}</button> <span class="muted count">· ${list_.filter((i) => !i.done).length}</span>`;
     return `<section class="card-box shop-group shop-list">
-      ${edit ? `<div class="list-head"><input id="sl-${esc(l.id)}" data-shop-rename="${esc(l.id)}" value="${esc(l.title)}" aria-label="${t('listName')}">
-          <button class="icon-btn" data-action="shop-list-del" data-id="${esc(l.id)}" aria-label="${t('deleteList', l.title)}" title="${t('deleteList', l.title)}">${svg(I.trash, 18)}</button></div>`
-        : `<h2 class="list-title">${esc(l.title)} <span class="muted count">· ${list_.filter((i) => !i.done).length}</span></h2>`}
+      <h2 class="list-title">${head}${x('shop-list-del', l.id, t('deleteList', l.title))}</h2>
       <ul data-list="${esc(l.id)}">${list_.map(itemRow).join('')}${addRow(l.id)}</ul>
-      ${edit && !list_.length ? `<p class="muted small">${t('listEmpty')}</p>` : ''}
     </section>`;
   };
   return `<header class="page-head shop-head">
       <div><p class="muted">${t('shopSummary', open, items.length - open)}</p><h1>${t('shopTitle')}</h1></div>
-      <div class="head-actions">
-        ${!edit && items.some((i) => i.done) ? `<button class="btn small" data-action="clear-done">${t('clearDone')}</button>` : ''}
-        ${items.length || lists.length ? `<button class="btn small${edit ? ' primary' : ''}" data-action="shop-edit">${edit ? t('shopEditDone') : t('shopEdit')}</button>` : ''}
-      </div>
+      ${items.some((i) => i.done) ? `<button class="btn small" data-action="clear-done">${t('clearDone')}</button>` : ''}
     </header>
-    <div class="shop-edit-area${edit ? ' shop-edit' : ''}">
     ${order.map((k) => group(k, groups.get(k))).join('')}
-    ${edit && !groups.has('other') ? '' : group('other', groups.get('other') || [])}
+    ${group('other', groups.get('other') || [])}
     ${lists.map(shopCard).join('')}
-    </div>
     <label class="add-row new-list">${svg(I.plus, 22)}<input id="new-shop-list" placeholder="${t('newListPh')}" aria-label="${t('newListLabel')}" enterkeyhint="done"></label>`;
 }
 
-// hold a row (finger or mouse, ~0.35 s) and drag it: within its list or into another one (another shop, the general list)
-const shopRows = (ul) => [...ul.querySelectorAll(':scope > li[data-id]')];
+const shopRows = (ul) => [...ul.querySelectorAll(':scope > li.shop-item')];
 function shopOrder(ul, id) {
   S.moveShopping(id, ul.dataset.list || '', shopRows(ul).map((li) => li.dataset.id));
   render();
 }
-let shopDrag = null;
-app.addEventListener('pointerdown', (e) => {
-  const row = e.target.closest('.shop-item .check-row');
-  if (!row || e.button > 0) return;
-  const li = row.closest('li');
-  const x0 = e.clientX, y0 = e.clientY;
-  const cancel = () => { clearTimeout(timer); removeEventListener('pointermove', early); removeEventListener('pointerup', cancel); removeEventListener('pointercancel', cancel); };
-  const early = (ev) => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) cancel(); }; // moved first = scrolling, not dragging
-  const timer = setTimeout(() => { cancel(); startDrag(li, e.clientY); }, 350);
-  addEventListener('pointermove', early);
-  addEventListener('pointerup', cancel);
-  addEventListener('pointercancel', cancel);
-});
-function startDrag(li, y) {
-  shopDrag = { li };
-  li.classList.add('dragging');
-  navigator.vibrate?.(15);
-  const move = (ev) => {
-    if (ev.clientY < 70) scrollBy(0, -12); else if (ev.clientY > innerHeight - 130) scrollBy(0, 12); // long lists
-    li.style.pointerEvents = 'none';
-    const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.shop-group');
-    li.style.pointerEvents = '';
-    const ul = under?.querySelector('ul[data-list]') || li.parentElement;
-    const rows = shopRows(ul).filter((x) => x !== li);
-    const next = rows.find((x) => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
-    const end = ul.querySelector(':scope > li:not([data-id])'); // the "add" row stays last
-    if (next) { if (li.nextElementSibling !== next) ul.insertBefore(li, next); }
-    else if (end) { if (li.nextElementSibling !== end) ul.insertBefore(li, end); }
-    else if (li.parentElement !== ul || li.nextElementSibling) ul.append(li);
-  };
-  const up = () => {
-    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
-    li.classList.remove('dragging');
-    shopDrag.done = Date.now(); // the click that follows the release must not tick the item
-    shopOrder(li.parentElement, li.dataset.id);
-  };
-  addEventListener('pointermove', move);
-  addEventListener('pointerup', up);
-  addEventListener('pointercancel', up);
+let sortables = [];
+function initShopSort() {
+  sortables.forEach((x) => x.destroy());
+  sortables = [];
+  if (route().view !== 'einkauf' || ui.shopEditing) return;
+  for (const ul of app.querySelectorAll('ul[data-list]')) {
+    sortables.push(Sortable.create(ul, {
+      group: 'shop', draggable: '.shop-item', animation: 150,
+      delay: 300, delayOnTouchOnly: true, touchStartThreshold: 6, // finger: hold first, a swipe still scrolls
+      forceFallback: true, fallbackTolerance: 4, // same behaviour in Safari, the iOS home-screen app and Chrome
+      ghostClass: 'sort-ghost', chosenClass: 'sort-chosen', dragClass: 'sort-drag',
+      scroll: true, scrollSensitivity: 90, bubbleScroll: true,
+      onStart: () => { ui.sorting = true; navigator.vibrate?.(15); },
+      onEnd: (ev) => { ui.sorting = false; shopOrder(ev.to, ev.item.dataset.id); },
+    }));
+  }
 }
-// iOS: while a row is held, the page must not scroll under the finger
-document.addEventListener('touchmove', (e) => { if (shopDrag && !shopDrag.done) e.preventDefault(); }, { passive: false });
+
+function saveShopForm(f) {
+  if (!f || ui.shopEditing !== (f.dataset.form === 'shop-list' ? 'list:' : '') + f.dataset.id) return;
+  ui.shopEditing = null;
+  if (f.dataset.form === 'shop-list') S.renameShopList(f.dataset.id, f.title.value);
+  else if (f.name.value.trim()) S.updateShopping(f.dataset.id, { name: f.name.value.trim(), qty: f.qty.value.trim() });
+  render();
+}
+// leaving the fields saves; Escape cancels
+app.addEventListener('focusout', (e) => {
+  const f = e.target.closest && e.target.closest('form.shop-form, form.list-form');
+  if (f && !f.contains(e.relatedTarget)) setTimeout(() => saveShopForm(f)); // after a click on × has run
+});
+app.addEventListener('pointerdown', (e) => { if (e.target.closest('.editing .shop-x')) e.preventDefault(); }); // keep focus, so × deletes in one tap
 
 // ---------- settings ----------
 function settings() {
@@ -824,11 +810,12 @@ app.addEventListener('click', (e) => {
       break;
     case 'pantry-remove': S.removePantry(id); break;
     case 'pantry-clear': S.clearPantry(); break;
-    case 'toggle': if (shopDrag && Date.now() - (shopDrag.done || Date.now()) < 200) break; S.toggleShopping(id); break;
+    case 'toggle': S.toggleShopping(id); break;
     case 'clear-done': S.clearDone(); break;
-    case 'shop-edit': ui.shopEdit = !ui.shopEdit; render(); break;
-    case 'shop-del': { const old = S.deleteShopping(id); render(); toast(t('itemDeleted'), 5000, [t('undo'), () => { S.restoreShopping(old); render(); }]); break; }
-    case 'shop-list-del': S.deleteShopList(id); render(); break;
+    case 'shop-edit-item': ui.shopEditing = id; render(); document.getElementById('se-name')?.focus(); break;
+    case 'shop-edit-list': ui.shopEditing = 'list:' + id; render(); document.getElementById('sl-name')?.focus(); break;
+    case 'shop-del': { ui.shopEditing = null; const old = S.deleteShopping(id); render(); toast(t('itemDeleted'), 5000, [t('undo'), () => { S.restoreShopping(old); render(); }]); break; }
+    case 'shop-list-del': ui.shopEditing = null; S.deleteShopList(id); render(); toast(t('listDeleted')); break;
     case 'sync-now': S.syncNow().then(() => S.sync.state === 'ok' && toast(t('synced'))); break;
     case 'sync-off': S.setSyncConfig(null); toast(t('syncDisconnected')); break;
     case 'export': exportBackup(); break;
@@ -902,13 +889,14 @@ app.addEventListener('input', (e) => {
 
 app.addEventListener('keydown', (e) => {
   const item = e.target.closest && e.target.closest('.shop-item');
-  if (item && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { // keyboard way to move a row
+  if (e.key === 'Escape' && ui.shopEditing) { ui.shopEditing = null; render(); return; }
+  if (item && !ui.shopEditing && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { // keyboard way to move a row
     e.preventDefault();
     const to = e.key === 'ArrowUp' ? item.previousElementSibling : item.nextElementSibling;
     if (!to || !to.dataset.id) return;
     e.key === 'ArrowUp' ? to.before(item) : to.after(item);
     shopOrder(item.parentElement, item.dataset.id);
-    app.querySelector(`.shop-item[data-id="${CSS.escape(item.dataset.id)}"] .check-row`)?.focus();
+    app.querySelector(`.shop-item[data-id="${CSS.escape(item.dataset.id)}"] .shop-text`)?.focus();
     return;
   }
   if (e.key !== 'Enter' || e.isComposing) return;
@@ -931,7 +919,6 @@ app.addEventListener('keydown', (e) => {
   if (e.target.id === 'pantry-input' && e.target.value.trim()) { S.addPantry(e.target.value); }
   else if (e.target.classList.contains('shop-add') && e.target.value.trim()) { S.addShoppingText(e.target.value, e.target.dataset.list); }
   else if (e.target.id === 'new-shop-list' && e.target.value.trim()) { S.addShopList(e.target.value); render(); }
-  else if (e.target.matches('[data-shop-field], [data-shop-rename]')) { e.target.blur(); }
   else return;
   e.preventDefault();
 });
@@ -955,9 +942,6 @@ app.addEventListener('change', async (e) => {
   if ((e.target.name === 'color' || e.target.name === 'icon') && e.target.closest('form[data-form=book]')) { redrawPhotoField(); return; }
   if (e.target.dataset.placeRecipe) { S.togglePlace(e.target.dataset.placeRecipe, e.target.dataset.placeBook, e.target.dataset.placeCat); return; }
   if (e.target.closest('#ing-list')) growIngList();
-  if (e.target.dataset.shopField) { const v = e.target.value.trim(); if (v || e.target.dataset.shopField === 'qty') S.updateShopping(e.target.dataset.id, { [e.target.dataset.shopField]: v }); else e.target.value = S.shopping().find((x) => x.id === e.target.dataset.id)?.name || ''; return; }
-  if (e.target.dataset.shopList !== undefined) { S.updateShopping(e.target.dataset.shopList, { list: e.target.value }); render(); return; }
-  if (e.target.dataset.shopRename) { S.renameShopList(e.target.dataset.shopRename, e.target.value); return; }
   if (e.target.id === 'staples') { S.setStaples(e.target.value); toast(t('saved')); }
   if (e.target.id === 'form-photo' && e.target.files[0]) {
     try {
@@ -987,6 +971,7 @@ app.addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
   const v = Object.fromEntries(new FormData(f));
+  if (f.dataset.form === 'shop-item' || f.dataset.form === 'shop-list') { saveShopForm(f); return; }
   if (f.dataset.form === 'recipe') {
     if (ui.draft && ui.draft.id === f.dataset.id) ui.draft = null; // saved: the new variant stays
     const id = S.saveRecipe({
@@ -1164,7 +1149,7 @@ async function exportPdf(r) {
 
 S.subscribe(() => {
   if (app.querySelector('form[data-form=recipe], form[data-form=book], form[data-form=bundle], #pick-search')) return; // a sync while typing would otherwise reset the form
-  if (app.querySelector('.shop-edit')) return; // editing the shopping list: own actions redraw themselves, a sync must not reset typed text
+  if (ui.shopEditing || ui.sorting) return; // typing a name or dragging a row: a sync must not redraw under the finger
   if (app.querySelector('.place-book')) return; // tick lists: the checkbox already shows the change, a redraw would steal fast clicks
   render();
 });
@@ -1175,6 +1160,7 @@ addEventListener('hashchange', (e) => {
   if (location.hash.startsWith('#/r/') && !/^#\/(r|edit|place|vpick)\//.test(from)) ui.backTo = /^#\/?(b\/|v\/|kochen|$)/.test(from) ? from : '#/';
   if (location.hash.startsWith('#/v/') && /^#\/?(b\/|$)/.test(from)) ui.vBack = from; // a variants page returns to its list or book
   ui.confirmDelete = null;
+  ui.shopEditing = null;
   const r = route();
   if (ui.draft && !(r.view === 'edit' && r.id === ui.draft.id)) { S.deleteRecipe(ui.draft.id); ui.draft = null; } // cancelled new variant
   if (!/^#\/(new|edit|bnew|bedit)/.test(location.hash)) ui.pendingPhoto = null;
