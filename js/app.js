@@ -5,7 +5,7 @@ import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 
-export const VERSION = '0.16.3';
+export const VERSION = '0.16.4';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -588,7 +588,7 @@ function edit(id) {
     <label>${t('fNotes')}<textarea name="notes" rows="3">${esc(v.notes)}</textarea></label>
     <div class="row actions">
       <button class="btn primary" type="submit">${t('save')}</button>
-      <a class="btn" href="${r ? '#/r/' + encodeURIComponent(id) : '#/'}">${t('cancel')}</a>
+      <a class="btn" href="${ui.draft && ui.draft.id === id ? ui.draft.back : r ? '#/r/' + encodeURIComponent(id) : '#/'}">${t('cancel')}</a>
     </div>
   </form>`;
 }
@@ -844,6 +844,7 @@ app.addEventListener('click', (e) => {
       const from = S.recipe(el.dataset.recipe);
       if (!from) break;
       const nid = S.copyVariant(id, from.id, de.myVariant(from.title), de.basedOn(from.title) + (from.notes ? '\n\n' + from.notes : ''));
+      ui.draft = { id: nid, back: '#/v/' + encodeURIComponent(id) }; // leaving the form without saving removes it again
       location.hash = '#/edit/' + encodeURIComponent(nid);
       break;
     }
@@ -960,6 +961,7 @@ app.addEventListener('submit', async (e) => {
   const f = e.target;
   const v = Object.fromEntries(new FormData(f));
   if (f.dataset.form === 'recipe') {
+    if (ui.draft && ui.draft.id === f.dataset.id) ui.draft = null; // saved: the new variant stays
     const id = S.saveRecipe({
       ...(f.dataset.id ? { id: f.dataset.id } : {}),
       title: v.title.trim() || t('untitled'),
@@ -1146,6 +1148,8 @@ addEventListener('hashchange', (e) => {
   if (location.hash.startsWith('#/r/') && !/^#\/(r|edit|place|vpick)\//.test(from)) ui.backTo = /^#\/?(b\/|v\/|kochen|$)/.test(from) ? from : '#/';
   if (location.hash.startsWith('#/v/') && /^#\/?(b\/|$)/.test(from)) ui.vBack = from; // a variants page returns to its list or book
   ui.confirmDelete = null;
+  const r = route();
+  if (ui.draft && !(r.view === 'edit' && r.id === ui.draft.id)) { S.deleteRecipe(ui.draft.id); ui.draft = null; } // cancelled new variant
   if (!/^#\/(new|edit|bnew|bedit)/.test(location.hash)) ui.pendingPhoto = null;
   render();
   scrollTo(0, 0);
