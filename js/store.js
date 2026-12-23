@@ -209,6 +209,17 @@ export function reorderShopping(ids) {
   save();
 }
 
+// drag and drop: the item lands in list (maybe another one) at its place among ids
+export function moveShopping(id, list, ids) {
+  const stamp = now();
+  const pos = new Map(ids.map((x, i) => [x, i]));
+  data.shopping = data.shopping.map((s) => {
+    if (s.id === id && (s.list || '') !== list) return { ...s, list, order: pos.get(id), updatedAt: stamp };
+    return pos.has(s.id) && s.order !== pos.get(s.id) ? { ...s, order: pos.get(s.id), updatedAt: stamp } : s;
+  });
+  save();
+}
+
 export const shopLists = () => live(data.shopLists).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
 export function addShopList(title) {

@@ -5,7 +5,7 @@ import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 
-export const VERSION = '0.16.4';
+export const VERSION = '0.17.0';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -639,21 +639,21 @@ function shop() {
   const listSelect = (i) => `<select data-shop-list="${esc(i.id)}" aria-label="${t('moveTo')}">
       <option value=""${known.has(i.list) ? '' : ' selected'}>${t('listGeneral')}</option>
       ${lists.map((l) => `<option value="${esc(l.id)}"${l.id === i.list ? ' selected' : ''}>${esc(l.title)}</option>`).join('')}</select>`;
-  const itemRow = (i, drag) => edit
+  // normal mode: tap = done, hold + drag = move (also into another list), × = delete. Edit mode: text, list menu
+  const itemRow = (i) => edit
     ? `<li class="edit-row" data-id="${esc(i.id)}">
-        ${drag ? `<button class="drag" data-drag="${esc(i.id)}" aria-label="${t('dragLabel', i.name)}" title="${t('dragLabel', i.name)}">${svg('<path d="M5 9h14M5 15h14"/>', 20)}</button>` : ''}
         <div class="edit-fields"><div class="edit-line">
           <input id="si-n-${esc(i.id)}" data-shop-field="name" data-id="${esc(i.id)}" value="${esc(i.name)}" aria-label="${t('itemName')}">
           <input id="si-q-${esc(i.id)}" data-shop-field="qty" data-id="${esc(i.id)}" value="${esc(i.qty)}" placeholder="${t('itemQty')}" aria-label="${t('itemQty')}" class="qty-in"></div>
-          ${listSelect(i)}</div>
-        <button class="icon-btn" data-action="shop-del" data-id="${esc(i.id)}" aria-label="${t('deleteItem')}" title="${t('deleteItem')}">${svg(I.trash, 18)}</button></li>`
-    : `<li><button class="check-row${i.done ? ' done' : ''}" data-action="toggle" data-id="${esc(i.id)}" aria-pressed="${i.done ? 'true' : 'false'}">
+          ${listSelect(i)}</div></li>`
+    : `<li class="shop-item" data-id="${esc(i.id)}"><button class="check-row${i.done ? ' done' : ''}" data-action="toggle" data-id="${esc(i.id)}" aria-pressed="${i.done ? 'true' : 'false'}" aria-description="${t('dragHint')}">
       <span class="circle" aria-hidden="true">${i.done ? svg(I.check, 14, 'stroke-width="3.2"') : ''}</span>
-      <span class="name">${esc(i.name)}</span><span class="qty">${esc(i.qty)}</span></button></li>`;
+      <span class="name">${esc(i.name)}</span><span class="qty">${esc(i.qty)}</span></button>
+      <button class="ing-x shop-x" data-action="shop-del" data-id="${esc(i.id)}" aria-label="${t('deleteItemX', i.name)}" title="${t('deleteItem')}"><span>${svg(I.x, 10, 'stroke-width="3"')}</span></button></li>`;
   const addRow = (list) => edit ? '' : `<li><label class="add-row">${svg(I.plus, 22)}<input id="shop-input-${esc(list || 'g')}" class="shop-add" data-list="${esc(list)}" placeholder="${t('shopPh')}" aria-label="${t('shopLabel')}" enterkeyhint="done"></label></li>`;
   const group = (k, list_) => `<section class="card-box shop-group">
       <h2 class="group-title"><span class="dot" style="background:${k === 'other' ? 'var(--p2)' : tint(k)}"></span>${esc(k === 'other' ? t('other') : title(k))}</h2>
-      <ul>${list_.map((i) => itemRow(i, false)).join('')}${k === 'other' ? addRow('') : ''}</ul>
+      <ul data-list="">${list_.map(itemRow).join('')}${k === 'other' ? addRow('') : ''}</ul>
     </section>`;
   const shopCard = (l) => {
     const list_ = sorted(items.filter((i) => i.list === l.id));
@@ -661,11 +661,11 @@ function shop() {
       ${edit ? `<div class="list-head"><input id="sl-${esc(l.id)}" data-shop-rename="${esc(l.id)}" value="${esc(l.title)}" aria-label="${t('listName')}">
           <button class="icon-btn" data-action="shop-list-del" data-id="${esc(l.id)}" aria-label="${t('deleteList', l.title)}" title="${t('deleteList', l.title)}">${svg(I.trash, 18)}</button></div>`
         : `<h2 class="list-title">${esc(l.title)} <span class="muted count">· ${list_.filter((i) => !i.done).length}</span></h2>`}
-      <ul data-list="${esc(l.id)}">${list_.map((i) => itemRow(i, true)).join('')}${addRow(l.id)}</ul>
+      <ul data-list="${esc(l.id)}">${list_.map(itemRow).join('')}${addRow(l.id)}</ul>
       ${edit && !list_.length ? `<p class="muted small">${t('listEmpty')}</p>` : ''}
     </section>`;
   };
-  return `<header class="page-head">
+  return `<header class="page-head shop-head">
       <div><p class="muted">${t('shopSummary', open, items.length - open)}</p><h1>${t('shopTitle')}</h1></div>
       <div class="head-actions">
         ${!edit && items.some((i) => i.done) ? `<button class="btn small" data-action="clear-done">${t('clearDone')}</button>` : ''}
@@ -680,26 +680,54 @@ function shop() {
     <label class="add-row new-list">${svg(I.plus, 22)}<input id="new-shop-list" placeholder="${t('newListPh')}" aria-label="${t('newListLabel')}" enterkeyhint="done"></label>`;
 }
 
-// drag a row by its handle (mouse, finger, pen) inside its list; arrow keys on the handle move it one place
-function shopOrder(ul) { S.reorderShopping([...ul.querySelectorAll(':scope > li[data-id]')].map((li) => li.dataset.id)); render(); }
+// hold a row (finger or mouse, ~0.35 s) and drag it: within its list or into another one (another shop, the general list)
+const shopRows = (ul) => [...ul.querySelectorAll(':scope > li[data-id]')];
+function shopOrder(ul, id) {
+  S.moveShopping(id, ul.dataset.list || '', shopRows(ul).map((li) => li.dataset.id));
+  render();
+}
+let shopDrag = null;
 app.addEventListener('pointerdown', (e) => {
-  const h = e.target.closest('[data-drag]');
-  if (!h) return;
-  e.preventDefault();
-  const li = h.closest('li'), ul = li.parentElement;
+  const row = e.target.closest('.shop-item .check-row');
+  if (!row || e.button > 0) return;
+  const li = row.closest('li');
+  const x0 = e.clientX, y0 = e.clientY;
+  const cancel = () => { clearTimeout(timer); removeEventListener('pointermove', early); removeEventListener('pointerup', cancel); removeEventListener('pointercancel', cancel); };
+  const early = (ev) => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) cancel(); }; // moved first = scrolling, not dragging
+  const timer = setTimeout(() => { cancel(); startDrag(li, e.clientY); }, 350);
+  addEventListener('pointermove', early);
+  addEventListener('pointerup', cancel);
+  addEventListener('pointercancel', cancel);
+});
+function startDrag(li, y) {
+  shopDrag = { li };
   li.classList.add('dragging');
+  navigator.vibrate?.(15);
   const move = (ev) => {
-    const rows = [...ul.querySelectorAll(':scope > li[data-id]')].filter((x) => x !== li);
+    if (ev.clientY < 70) scrollBy(0, -12); else if (ev.clientY > innerHeight - 130) scrollBy(0, 12); // long lists
+    li.style.pointerEvents = 'none';
+    const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.shop-group');
+    li.style.pointerEvents = '';
+    const ul = under?.querySelector('ul[data-list]') || li.parentElement;
+    const rows = shopRows(ul).filter((x) => x !== li);
     const next = rows.find((x) => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+    const end = ul.querySelector(':scope > li:not([data-id])'); // the "add" row stays last
     if (next) { if (li.nextElementSibling !== next) ul.insertBefore(li, next); }
-    else if (rows.length && li !== rows.at(-1).nextElementSibling) rows.at(-1).after(li);
+    else if (end) { if (li.nextElementSibling !== end) ul.insertBefore(li, end); }
+    else if (li.parentElement !== ul || li.nextElementSibling) ul.append(li);
   };
-  // listen on window: moving the row in the DOM would drop a pointer capture on the handle
-  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); li.classList.remove('dragging'); shopOrder(ul); };
+  const up = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    li.classList.remove('dragging');
+    shopDrag.done = Date.now(); // the click that follows the release must not tick the item
+    shopOrder(li.parentElement, li.dataset.id);
+  };
   addEventListener('pointermove', move);
   addEventListener('pointerup', up);
   addEventListener('pointercancel', up);
-});
+}
+// iOS: while a row is held, the page must not scroll under the finger
+document.addEventListener('touchmove', (e) => { if (shopDrag && !shopDrag.done) e.preventDefault(); }, { passive: false });
 
 // ---------- settings ----------
 function settings() {
@@ -796,7 +824,7 @@ app.addEventListener('click', (e) => {
       break;
     case 'pantry-remove': S.removePantry(id); break;
     case 'pantry-clear': S.clearPantry(); break;
-    case 'toggle': S.toggleShopping(id); break;
+    case 'toggle': if (shopDrag && Date.now() - (shopDrag.done || Date.now()) < 200) break; S.toggleShopping(id); break;
     case 'clear-done': S.clearDone(); break;
     case 'shop-edit': ui.shopEdit = !ui.shopEdit; render(); break;
     case 'shop-del': { const old = S.deleteShopping(id); render(); toast(t('itemDeleted'), 5000, [t('undo'), () => { S.restoreShopping(old); render(); }]); break; }
@@ -873,15 +901,14 @@ app.addEventListener('input', (e) => {
 });
 
 app.addEventListener('keydown', (e) => {
-  const h = e.target.closest && e.target.closest('[data-drag]');
-  if (h && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+  const item = e.target.closest && e.target.closest('.shop-item');
+  if (item && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { // keyboard way to move a row
     e.preventDefault();
-    const li = h.closest('li');
-    const to = e.key === 'ArrowUp' ? li.previousElementSibling : li.nextElementSibling;
+    const to = e.key === 'ArrowUp' ? item.previousElementSibling : item.nextElementSibling;
     if (!to || !to.dataset.id) return;
-    e.key === 'ArrowUp' ? to.before(li) : to.after(li);
-    shopOrder(li.parentElement);
-    app.querySelector(`[data-drag="${CSS.escape(h.dataset.drag)}"]`)?.focus();
+    e.key === 'ArrowUp' ? to.before(item) : to.after(item);
+    shopOrder(item.parentElement, item.dataset.id);
+    app.querySelector(`.shop-item[data-id="${CSS.escape(item.dataset.id)}"] .check-row`)?.focus();
     return;
   }
   if (e.key !== 'Enter' || e.isComposing) return;
