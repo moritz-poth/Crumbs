@@ -6,7 +6,7 @@ import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 import Sortable from './vendor/sortable.esm.js';
 
-export const VERSION = '0.18.3';
+export const VERSION = '0.19.0';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -669,11 +669,18 @@ function shop() {
     </section>`;
   const shopCard = (l) => {
     const list_ = sorted(items.filter((i) => i.list === l.id));
+    if (ui.listDelete === l.id) { // ask what happens to the items; an empty list goes without asking
+      return `<section class="card-box shop-group shop-list" data-list-id="${esc(l.id)}"><div class="list-ask" role="group" aria-label="${t('deleteListQ', l.title)}">
+        <p><strong>${t('deleteListQ', l.title)}</strong><br><span class="muted small">${t('deleteListItems', list_.length)}</span></p>
+        <div class="row"><button class="btn small" data-action="shop-list-del-keep" data-id="${esc(l.id)}">${t('listItemsToOther')}</button>
+        <button class="btn small danger" data-action="shop-list-del-all" data-id="${esc(l.id)}">${t('listItemsDelete')}</button>
+        <button class="btn small" data-action="shop-list-del-cancel">${t('cancel')}</button></div></div></section>`;
+    }
     const head = editing === 'list:' + l.id
       ? `<form class="list-form" data-form="shop-list" data-id="${esc(l.id)}"><input id="sl-name" name="title" value="${esc(l.title)}" aria-label="${t('listName')}" enterkeyhint="done"><button type="submit" hidden></button></form>`
       : `<button class="list-name" data-action="shop-edit-list" data-id="${esc(l.id)}" aria-label="${t('renameList', l.title)}">${esc(l.title)}</button> <span class="muted count">· ${list_.filter((i) => !i.done).length}</span>`;
-    return `<section class="card-box shop-group shop-list">
-      <h2 class="list-title">${head}${x('shop-list-del', l.id, t('deleteList', l.title))}</h2>
+    return `<section class="card-box shop-group shop-list" data-list-id="${esc(l.id)}">
+      <h2 class="list-title" aria-description="${t('listDragHint')}">${head}${x('shop-list-del', l.id, t('deleteList', l.title))}</h2>
       <ul data-list="${esc(l.id)}">${list_.map(itemRow).join('')}${addRow(l.id)}</ul>
     </section>`;
   };
@@ -683,7 +690,7 @@ function shop() {
     </header>
     ${order.map((k) => group(k, groups.get(k))).join('')}
     ${group('other', groups.get('other') || [])}
-    ${lists.map(shopCard).join('')}
+    <div class="shop-lists">${lists.map(shopCard).join('')}</div>
     <div class="new-list" data-new-list><label class="add-row">${svg(I.plus, 22)}<input id="new-shop-list" placeholder="${t('newListPh')}" aria-label="${t('newListLabel')}" enterkeyhint="done"></label></div>`;
 }
 
@@ -724,6 +731,15 @@ function initShopSort() {
       },
     }));
   }
+  // shop lists themselves: hold (finger) or drag (mouse) the title to bring the cards in order
+  const wrap = app.querySelector('.shop-lists');
+  if (wrap) sortables.push(Sortable.create(wrap, {
+    group: 'lists', draggable: '.shop-list', handle: '.list-title', filter: '.shop-x, input', preventOnFilter: false, animation: 150,
+    delay: 300, delayOnTouchOnly: true, touchStartThreshold: 6, forceFallback: true, fallbackTolerance: 4, fallbackOnBody: true,
+    ghostClass: 'sort-ghost', dragClass: 'sort-drag', scroll: true, scrollSensitivity: 90,
+    onStart: () => { ui.sorting = true; navigator.vibrate?.(15); },
+    onEnd: () => { ui.sorting = false; S.reorderShopLists([...wrap.querySelectorAll(':scope > .shop-list')].map((x) => x.dataset.listId)); render(); },
+  }));
   const zone = app.querySelector('[data-new-list]');
   if (zone) sortables.push(Sortable.create(zone, { group: { name: 'shop', pull: false, put: true }, draggable: '.shop-item', ghostClass: 'sort-ghost' }));
 }
@@ -842,7 +858,14 @@ app.addEventListener('click', (e) => {
     case 'shop-edit-item': ui.shopEditing = id; render(); document.getElementById('se-name')?.focus(); break;
     case 'shop-edit-list': ui.shopEditing = 'list:' + id; render(); document.getElementById('sl-name')?.focus(); break;
     case 'shop-del': { ui.shopEditing = null; const old = S.deleteShopping(id); render(); toast(t('itemDeleted'), 5000, [t('undo'), () => { S.restoreShopping(old); render(); }]); break; }
-    case 'shop-list-del': ui.shopEditing = null; S.deleteShopList(id); render(); toast(t('listDeleted')); break;
+    case 'shop-list-del':
+      ui.shopEditing = null;
+      if (S.shopping().some((i) => i.list === id)) ui.listDelete = id; else S.deleteShopList(id);
+      render();
+      break;
+    case 'shop-list-del-keep': ui.listDelete = null; S.deleteShopList(id, false); render(); toast(t('listDeleted')); break;
+    case 'shop-list-del-all': ui.listDelete = null; S.deleteShopList(id, true); render(); toast(t('listDeletedAll')); break;
+    case 'shop-list-del-cancel': ui.listDelete = null; render(); break;
     case 'sync-now': S.syncNow().then(() => S.sync.state === 'ok' && toast(t('synced'))); break;
     case 'sync-off': S.setSyncConfig(null); toast(t('syncDisconnected')); break;
     case 'export': exportBackup(); break;
@@ -1188,6 +1211,7 @@ addEventListener('hashchange', (e) => {
   if (location.hash.startsWith('#/v/') && /^#\/?(b\/|$)/.test(from)) ui.vBack = from; // a variants page returns to its list or book
   ui.confirmDelete = null;
   ui.shopEditing = null;
+  ui.listDelete = null;
   const r = route();
   if (ui.draft && !(r.view === 'edit' && r.id === ui.draft.id)) { S.deleteRecipe(ui.draft.id); ui.draft = null; } // cancelled new variant
   if (!/^#\/(new|edit|bnew|bedit)/.test(location.hash)) ui.pendingPhoto = null;

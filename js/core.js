@@ -350,7 +350,7 @@ export function normalizeImport(raw) {
     })),
     // one list per shop (0.16.0); an item whose list is gone shows in the general list
     shopLists: clean(data.shopLists, (l) => ({
-      id: String(l.id || uid()), title: String(l.title || 'Liste'), createdAt: String(l.createdAt || stamp),
+      id: String(l.id || uid()), title: String(l.title || 'Liste'), ...(Number.isFinite(l.order) ? { order: l.order } : {}), createdAt: String(l.createdAt || stamp),
       updatedAt: String(l.updatedAt || stamp), ...(l.deleted ? { deleted: true } : {}),
     })),
     staples: data.staples && Array.isArray(data.staples.list)

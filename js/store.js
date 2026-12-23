@@ -221,7 +221,15 @@ export function moveShopping(id, list, ids, extra = {}) {
   save();
 }
 
-export const shopLists = () => live(data.shopLists).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+// own order (dragged, 0.19.0) first, then the order they were made in
+export const shopLists = () => live(data.shopLists).sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.createdAt.localeCompare(b.createdAt));
+
+export function reorderShopLists(ids) {
+  const stamp = now();
+  const pos = new Map(ids.map((x, i) => [x, i]));
+  data.shopLists = data.shopLists.map((l) => (pos.has(l.id) && l.order !== pos.get(l.id) ? { ...l, order: pos.get(l.id), updatedAt: stamp } : l));
+  save();
+}
 
 export function addShopList(title) {
   const stamp = now();
@@ -236,11 +244,12 @@ export function renameShopList(id, title) {
   save();
 }
 
-// its items go back to the general list, nothing is lost
-export function deleteShopList(id) {
+// withItems: its items are deleted too, else they go back to the general list (Sonstiges)
+export function deleteShopList(id, withItems = false) {
   const stamp = now();
   data.shopLists = data.shopLists.map((l) => (l.id === id ? { id, deleted: true, updatedAt: stamp } : l));
-  data.shopping = data.shopping.map((s) => (!s.deleted && s.list === id ? { ...s, list: '', updatedAt: stamp } : s));
+  data.shopping = data.shopping.map((s) => (s.deleted || s.list !== id ? s
+    : withItems ? { id: s.id, deleted: true, updatedAt: stamp } : { ...s, list: '', recipeId: null, updatedAt: stamp }));
   save();
 }
 
