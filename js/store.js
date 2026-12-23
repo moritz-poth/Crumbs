@@ -210,11 +210,12 @@ export function reorderShopping(ids) {
 }
 
 // drag and drop: the item lands in list (maybe another one) at its place among ids
-export function moveShopping(id, list, ids) {
+// extra: fields the moved item takes over too (its recipe group in the general list)
+export function moveShopping(id, list, ids, extra = {}) {
   const stamp = now();
   const pos = new Map(ids.map((x, i) => [x, i]));
   data.shopping = data.shopping.map((s) => {
-    if (s.id === id && (s.list || '') !== list) return { ...s, list, order: pos.get(id), updatedAt: stamp };
+    if (s.id === id && ((s.list || '') !== list || Object.keys(extra).some((k) => s[k] !== extra[k]))) return { ...s, ...extra, list, order: pos.get(id), updatedAt: stamp };
     return pos.has(s.id) && s.order !== pos.get(s.id) ? { ...s, order: pos.get(s.id), updatedAt: stamp } : s;
   });
   save();

@@ -6,7 +6,7 @@ import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 import Sortable from './vendor/sortable.esm.js';
 
-export const VERSION = '0.18.2';
+export const VERSION = '0.18.3';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -665,7 +665,7 @@ function shop() {
   const addRow = (list) => `<li class="add-li"><label class="add-row">${svg(I.plus, 22)}<input id="shop-input-${esc(list || 'g')}" class="shop-add" data-list="${esc(list)}" placeholder="${t('shopPh')}" aria-label="${t('shopLabel')}" enterkeyhint="done"></label></li>`;
   const group = (k, list_) => `<section class="card-box shop-group">
       <h2 class="group-title"><span class="dot" style="background:${k === 'other' ? 'var(--p2)' : tint(k)}"></span>${esc(k === 'other' ? t('other') : title(k))}</h2>
-      <ul data-list="">${list_.map(itemRow).join('')}${k === 'other' ? addRow('') : ''}</ul>
+      <ul data-list="" data-group="${esc(k)}">${list_.map(itemRow).join('')}${k === 'other' ? addRow('') : ''}</ul>
     </section>`;
   const shopCard = (l) => {
     const list_ = sorted(items.filter((i) => i.list === l.id));
@@ -689,7 +689,10 @@ function shop() {
 
 const shopRows = (ul) => [...ul.querySelectorAll(':scope > li.shop-item')];
 function shopOrder(ul, id) {
-  S.moveShopping(id, ul.dataset.list || '', shopRows(ul).map((li) => li.dataset.id));
+  // the general list is grouped by recipe: dropped into "Sonstiges" or a recipe's card, the item belongs there
+  const g = ul.dataset.group;
+  const extra = g === 'other' ? { recipeId: null } : g && g !== 'gone' ? { recipeId: g } : {};
+  S.moveShopping(id, ul.dataset.list || '', shopRows(ul).map((li) => li.dataset.id), extra);
   render();
 }
 let sortables = [];
