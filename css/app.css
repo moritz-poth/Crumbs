@@ -51,7 +51,7 @@ h2 { margin: 22px 0 10px; font-size: 20px; font-weight: 700; }
 .badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 
 @media (min-width: 900px) {
-  .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; }
+  .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; overflow-x: clip; } /* 100vw of the variant row counts a classic scrollbar too */
   .nav {
     position: sticky; top: 0; left: auto; right: auto; bottom: auto; height: 100vh; border-radius: 0; box-shadow: none;
     background: #E9DED8; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 28px 14px;
@@ -415,6 +415,7 @@ img.photo.loaded { opacity: 1; }
 .variant-actions { margin-top: auto; padding-top: 14px; flex-wrap: wrap; }
 @media (min-width: 900px) {
   .grid.as-list { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; column-gap: 28px; }
-  .compare { margin: 0; padding: 2px 0 16px; scroll-padding-inline: 0; }
+  /* variants run to the window's right edge (sidebar 240 + main padding 40), not to the end of the text column */
+  .compare { width: calc(100vw - 280px); margin: 0; padding: 2px 40px 16px 0; scroll-padding-inline: 0; }
   .variant { flex: 1 0 280px; max-width: 360px; }
 }
