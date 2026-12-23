@@ -179,6 +179,7 @@ export const de = {
   shopPh: 'Eintrag hinzufügen',
   shopLabel: 'Eigenen Eintrag hinzufügen',
   newListPh: 'Neue Liste, z. B. Edeka',
+  newListName: 'Neue Liste',
   newListLabel: 'Neue Einkaufsliste für ein Geschäft',
   listName: 'Name der Liste',
   deleteList: (n) => `Liste „${n}“ löschen (Einträge kommen zurück nach Sonstiges)`,

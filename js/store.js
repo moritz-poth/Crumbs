@@ -224,8 +224,10 @@ export const shopLists = () => live(data.shopLists).sort((a, b) => a.createdAt.l
 
 export function addShopList(title) {
   const stamp = now();
-  data.shopLists = [...data.shopLists, { id: uid(), title: String(title).trim(), createdAt: stamp, updatedAt: stamp }];
+  const id = uid();
+  data.shopLists = [...data.shopLists, { id, title: String(title).trim(), createdAt: stamp, updatedAt: stamp }];
   save();
+  return id;
 }
 
 export function renameShopList(id, title) {

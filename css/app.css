@@ -204,8 +204,11 @@ h2 { margin: 22px 0 10px; font-size: 20px; font-weight: 700; }
 .shop-form input:first-child { flex: 1; }
 .shop-form .qty-in { width: 84px; flex: none; }
 .sort-ghost { opacity: .35; }
-.sort-chosen { background: var(--p1); }
-.sort-drag { background: var(--p1); border-radius: 12px; box-shadow: 0 6px 18px rgba(34, 34, 59, .18); opacity: 1 !important; }
+/* a held row is coloured across the whole card width, up to its border (the card has 16 px padding) */
+.shop-item.sort-chosen, .shop-item.sort-drag { margin-inline: -16px; padding-inline: 16px; background: var(--p1); }
+.sort-drag { box-shadow: 0 6px 18px rgba(34, 34, 59, .18); opacity: 1 !important; }
+.new-list .shop-item { display: none; } /* dropping here makes a list; the row itself is not shown in the field */
+.new-list:has(.sort-ghost) { border-color: var(--accent); background: var(--p1); }
 .shop-head { flex-wrap: wrap; }
 .shop-head p { white-space: nowrap; }
 .list-title { margin: 0; padding: 10px 0 4px; font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 6px; }

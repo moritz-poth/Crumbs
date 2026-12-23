@@ -6,7 +6,7 @@ import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 import Sortable from './vendor/sortable.esm.js';
 
-export const VERSION = '0.18.1';
+export const VERSION = '0.18.2';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -684,7 +684,7 @@ function shop() {
     ${order.map((k) => group(k, groups.get(k))).join('')}
     ${group('other', groups.get('other') || [])}
     ${lists.map(shopCard).join('')}
-    <label class="add-row new-list">${svg(I.plus, 22)}<input id="new-shop-list" placeholder="${t('newListPh')}" aria-label="${t('newListLabel')}" enterkeyhint="done"></label>`;
+    <div class="new-list" data-new-list><label class="add-row">${svg(I.plus, 22)}<input id="new-shop-list" placeholder="${t('newListPh')}" aria-label="${t('newListLabel')}" enterkeyhint="done"></label></div>`;
 }
 
 const shopRows = (ul) => [...ul.querySelectorAll(':scope > li.shop-item')];
@@ -704,10 +704,25 @@ function initShopSort() {
       forceFallback: true, fallbackTolerance: 4, // same behaviour in Safari, the iOS home-screen app and Chrome
       ghostClass: 'sort-ghost', chosenClass: 'sort-chosen', dragClass: 'sort-drag',
       scroll: true, scrollSensitivity: 90, bubbleScroll: true,
+      fallbackOnBody: true, // the dragged copy floats above every card instead of being clipped by its own
       onStart: () => { ui.sorting = true; navigator.vibrate?.(15); },
-      onEnd: (ev) => { ui.sorting = false; shopOrder(ev.to, ev.item.dataset.id); },
+      onEnd: (ev) => {
+        ui.sorting = false;
+        if (!ev.to.hasAttribute('data-new-list')) { shopOrder(ev.to, ev.item.dataset.id); return; }
+        // dropped on "Neue Liste": a new list with this item, its name field open (typed text in the field is the name)
+        const input = document.getElementById('new-shop-list');
+        const lid = S.addShopList(input?.value.trim() || t('newListName'));
+        S.moveShopping(ev.item.dataset.id, lid, [ev.item.dataset.id]);
+        ui.shopEditing = 'list:' + lid;
+        render();
+        const f = document.getElementById('sl-name');
+        f?.focus();
+        f?.select();
+      },
     }));
   }
+  const zone = app.querySelector('[data-new-list]');
+  if (zone) sortables.push(Sortable.create(zone, { group: { name: 'shop', pull: false, put: true }, draggable: '.shop-item', ghostClass: 'sort-ghost' }));
 }
 
 function saveShopForm(f) {
