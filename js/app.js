@@ -5,7 +5,7 @@ import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 
-export const VERSION = '0.16.0';
+export const VERSION = '0.16.1';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -478,8 +478,8 @@ function bundleView(id) {
     <header class="page-head"><div><p class="muted">${t('variantCount', list_.length)}</p><h1>${esc(v.title)}</h1></div></header>
     <section class="card-box pad bundle-notes"><h2>${t('bundleNotes')}</h2>${v.notes ? `<p class="notes">${esc(v.notes)}</p>` : `<p class="muted small">${t('bundleNoNotes')}</p>`}</section>
     ${list_.length ? `<div class="row bundle-actions">
-      <button class="btn primary small" data-action="variant-new" data-id="${esc(id)}" data-recipe="${esc((list_.find((r) => r.id === v.favorite) || list_[0]).id)}">${svg(I.plus, 16)}${t('newVariant')}</button>
-      <a class="btn small" href="#/vpick/${enc(list_[0].id)}">${svg(I.stack, 16)}${t('addVariant')}</a>
+      <a class="btn primary small" href="#/vpick/${enc(list_[0].id)}">${svg(I.plus, 16)}${t('newVariant')}</a>
+      <button class="btn small" data-action="variant-new" data-id="${esc(id)}" data-recipe="${esc((list_.find((r) => r.id === v.favorite) || list_[0]).id)}">${svg(I.plus, 16)}${t('ownVariant')}</button>
     </div>` : ''}
     <div class="compare">${list_.map(col).join('')}</div>`;
 }

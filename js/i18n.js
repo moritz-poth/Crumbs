@@ -76,7 +76,7 @@ export const de = {
   confirmDeleteBundle: 'Wirklich auflösen? Die Rezepte bleiben erhalten.',
   bundleDeleted: 'Bündel aufgelöst. Die Rezepte sind weiter da.',
   newVariant: 'Neue Variante',
-  addVariant: 'Rezept dazunehmen',
+  ownVariant: 'Eigene Variante erstellen',
   asTemplate: 'Als Vorlage',
   asTemplateLabel: (x) => `${x} als Vorlage für eine neue Variante nehmen`,
   myVariant: (x) => `${x} – meine Variante`,
