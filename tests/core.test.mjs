@@ -243,3 +243,15 @@ test('amount ranges: parsed, scaled, kept on import, dropped when not a range', 
   assert.equal('amountMax' in d.recipes[0].ingredients[1], false);
   assert.equal('amountMax' in d.recipes[0].ingredients[2], false);
 });
+
+test('shop lists and item order survive normalize and merge', () => {
+  const d = normalizeImport({ recipes: [], shopLists: [{ id: 'L1', title: 'Edeka' }, 5],
+    shopping: [{ id: 's1', name: 'Milch', list: 'L1', order: 2 }, { id: 's2', name: 'Brot', list: 7, order: 'x' }] });
+  assert.deepEqual(d.shopLists.map((l) => [l.id, l.title]), [['L1', 'Edeka']]);
+  assert.equal(d.shopping[0].list, 'L1');
+  assert.equal(d.shopping[0].order, 2);
+  assert.equal(d.shopping[1].list, '');
+  assert.equal('order' in d.shopping[1], false);
+  const m = mergeData({ shopLists: [{ id: 'L1', title: 'Edeka neu', updatedAt: '2027-01-01' }] }, d);
+  assert.equal(m.shopLists[0].title, 'Edeka neu');
+});

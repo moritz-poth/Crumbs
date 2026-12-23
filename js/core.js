@@ -3,7 +3,7 @@
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const now = () => new Date().toISOString();
 
-export const emptyData = () => ({ version: 1, recipes: [], books: [], bundles: [], pantry: [], shopping: [], staples: { list: DEFAULT_STAPLES.slice(), updatedAt: '' } });
+export const emptyData = () => ({ version: 1, recipes: [], books: [], bundles: [], pantry: [], shopping: [], shopLists: [], staples: { list: DEFAULT_STAPLES.slice(), updatedAt: '' } });
 export const DEFAULT_STAPLES = ['Salz', 'Pfeffer', 'Öl', 'Olivenöl', 'Wasser', 'Zucker'];
 
 // the units offered in the recipe form, in the order of the dropdown (metric, spoons, pieces, US)
@@ -168,6 +168,7 @@ export function mergeData(local, remote) {
     bundles: mergeLists(l.bundles, r.bundles),
     pantry: mergeLists(l.pantry, r.pantry),
     shopping: mergeLists(l.shopping, r.shopping),
+    shopLists: mergeLists(l.shopLists, r.shopLists),
     staples: (l.staples.updatedAt || '') >= (r.staples.updatedAt || '') ? l.staples : r.staples,
   };
 }
@@ -325,7 +326,13 @@ export function normalizeImport(raw) {
     })),
     shopping: clean(data.shopping, (s) => ({
       id: String(s.id || uid()), name: String(s.name || ''), qty: String(s.qty || ''), recipeId: s.recipeId ? String(s.recipeId) : null,
-      done: !!s.done, updatedAt: String(s.updatedAt || stamp), ...(s.deleted ? { deleted: true } : {}),
+      done: !!s.done, list: typeof s.list === 'string' ? s.list : '', ...(Number.isFinite(s.order) ? { order: s.order } : {}),
+      updatedAt: String(s.updatedAt || stamp), ...(s.deleted ? { deleted: true } : {}),
+    })),
+    // one list per shop (0.16.0); an item whose list is gone shows in the general list
+    shopLists: clean(data.shopLists, (l) => ({
+      id: String(l.id || uid()), title: String(l.title || 'Liste'), createdAt: String(l.createdAt || stamp),
+      updatedAt: String(l.updatedAt || stamp), ...(l.deleted ? { deleted: true } : {}),
     })),
     staples: data.staples && Array.isArray(data.staples.list)
       ? { list: data.staples.list.map(String), updatedAt: String(data.staples.updatedAt || stamp) }

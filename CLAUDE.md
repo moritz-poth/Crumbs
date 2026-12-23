@@ -44,3 +44,8 @@ deletions are tombstones (`deleted: true`).
   Photos are added and removed only in the edit forms, not on the recipe page.
 - Amount ranges (0.15.0): an ingredient may carry `amountMax` (> amount), shown "2–3", scaled with servings;
   the shopping list takes the upper end. Versions < 0.15.0 drop `amountMax` – update all devices before entering ranges.
+- Shop lists (0.16.0): `shopLists` = `{ id, title, createdAt }` (one per shop, merged like books); a shopping item carries
+  `list` ('' = general list, grouped by recipe as before) and `order` (manual place, set by dragging the handle in
+  "Bearbeiten" mode; listeners sit on window because moving the row drops a pointer capture). Edit mode skips
+  store-driven redraws; its own actions call `render()`. Versions < 0.16.0 drop `list`, `order` and `shopLists`
+  when they sync (items fall back to the general list) – update all devices before creating shop lists.

@@ -5,7 +5,7 @@ import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 
-export const VERSION = '0.15.0';
+export const VERSION = '0.16.0';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -619,32 +619,87 @@ function cook() {
 }
 
 // ---------- shopping list ----------
+// general list (grouped by recipe) + one list per shop; "Bearbeiten" turns rows into fields: rename, move, delete, drag
 function shop() {
   const items = S.shopping();
+  const lists = S.shopLists();
+  const known = new Set(lists.map((l) => l.id));
   const open = items.filter((i) => !i.done).length;
+  const edit = ui.shopEdit;
+  const sorted = (arr) => arr.map((x, i) => [x, i]).sort((a, b) => (a[0].order ?? Infinity) - (b[0].order ?? Infinity) || a[1] - b[1]).map((x) => x[0]);
+  const general = sorted(items.filter((i) => !known.has(i.list)));
   const groups = new Map();
-  for (const it of items) {
+  for (const it of general) {
     const key = it.recipeId && S.recipe(it.recipeId) ? it.recipeId : (it.recipeId ? 'gone' : 'other');
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(it);
   }
   const order = [...groups.keys()].filter((k) => k !== 'other');
   const title = (k) => (k === 'gone' ? t('fromRecipe') : S.recipe(k).title);
-  const itemRow = (i) => `<li><button class="check-row${i.done ? ' done' : ''}" data-action="toggle" data-id="${esc(i.id)}" aria-pressed="${i.done ? 'true' : 'false'}">
+  const listSelect = (i) => `<select data-shop-list="${esc(i.id)}" aria-label="${t('moveTo')}">
+      <option value=""${known.has(i.list) ? '' : ' selected'}>${t('listGeneral')}</option>
+      ${lists.map((l) => `<option value="${esc(l.id)}"${l.id === i.list ? ' selected' : ''}>${esc(l.title)}</option>`).join('')}</select>`;
+  const itemRow = (i, drag) => edit
+    ? `<li class="edit-row" data-id="${esc(i.id)}">
+        ${drag ? `<button class="drag" data-drag="${esc(i.id)}" aria-label="${t('dragLabel', i.name)}" title="${t('dragLabel', i.name)}">${svg('<path d="M5 9h14M5 15h14"/>', 20)}</button>` : ''}
+        <div class="edit-fields"><div class="edit-line">
+          <input id="si-n-${esc(i.id)}" data-shop-field="name" data-id="${esc(i.id)}" value="${esc(i.name)}" aria-label="${t('itemName')}">
+          <input id="si-q-${esc(i.id)}" data-shop-field="qty" data-id="${esc(i.id)}" value="${esc(i.qty)}" placeholder="${t('itemQty')}" aria-label="${t('itemQty')}" class="qty-in"></div>
+          ${listSelect(i)}</div>
+        <button class="icon-btn" data-action="shop-del" data-id="${esc(i.id)}" aria-label="${t('deleteItem')}" title="${t('deleteItem')}">${svg(I.trash, 18)}</button></li>`
+    : `<li><button class="check-row${i.done ? ' done' : ''}" data-action="toggle" data-id="${esc(i.id)}" aria-pressed="${i.done ? 'true' : 'false'}">
       <span class="circle" aria-hidden="true">${i.done ? svg(I.check, 14, 'stroke-width="3.2"') : ''}</span>
       <span class="name">${esc(i.name)}</span><span class="qty">${esc(i.qty)}</span></button></li>`;
+  const addRow = (list) => edit ? '' : `<li><label class="add-row">${svg(I.plus, 22)}<input id="shop-input-${esc(list || 'g')}" class="shop-add" data-list="${esc(list)}" placeholder="${t('shopPh')}" aria-label="${t('shopLabel')}" enterkeyhint="done"></label></li>`;
   const group = (k, list_) => `<section class="card-box shop-group">
       <h2 class="group-title"><span class="dot" style="background:${k === 'other' ? 'var(--p2)' : tint(k)}"></span>${esc(k === 'other' ? t('other') : title(k))}</h2>
-      <ul>${list_.map(itemRow).join('')}
-      ${k === 'other' ? `<li><label class="add-row">${svg(I.plus, 22)}<input id="shop-input" placeholder="${t('shopPh')}" aria-label="${t('shopLabel')}" enterkeyhint="done"></label></li>` : ''}</ul>
+      <ul>${list_.map((i) => itemRow(i, false)).join('')}${k === 'other' ? addRow('') : ''}</ul>
     </section>`;
+  const shopCard = (l) => {
+    const list_ = sorted(items.filter((i) => i.list === l.id));
+    return `<section class="card-box shop-group shop-list">
+      ${edit ? `<div class="list-head"><input id="sl-${esc(l.id)}" data-shop-rename="${esc(l.id)}" value="${esc(l.title)}" aria-label="${t('listName')}">
+          <button class="icon-btn" data-action="shop-list-del" data-id="${esc(l.id)}" aria-label="${t('deleteList', l.title)}" title="${t('deleteList', l.title)}">${svg(I.trash, 18)}</button></div>`
+        : `<h2 class="list-title">${esc(l.title)} <span class="muted count">· ${list_.filter((i) => !i.done).length}</span></h2>`}
+      <ul data-list="${esc(l.id)}">${list_.map((i) => itemRow(i, true)).join('')}${addRow(l.id)}</ul>
+      ${edit && !list_.length ? `<p class="muted small">${t('listEmpty')}</p>` : ''}
+    </section>`;
+  };
   return `<header class="page-head">
       <div><p class="muted">${t('shopSummary', open, items.length - open)}</p><h1>${t('shopTitle')}</h1></div>
-      ${items.some((i) => i.done) ? `<button class="btn small" data-action="clear-done">${t('clearDone')}</button>` : ''}
+      <div class="head-actions">
+        ${!edit && items.some((i) => i.done) ? `<button class="btn small" data-action="clear-done">${t('clearDone')}</button>` : ''}
+        ${items.length || lists.length ? `<button class="btn small${edit ? ' primary' : ''}" data-action="shop-edit">${edit ? t('shopEditDone') : t('shopEdit')}</button>` : ''}
+      </div>
     </header>
+    <div class="shop-edit-area${edit ? ' shop-edit' : ''}">
     ${order.map((k) => group(k, groups.get(k))).join('')}
-    ${group('other', groups.get('other') || [])}`;
+    ${edit && !groups.has('other') ? '' : group('other', groups.get('other') || [])}
+    ${lists.map(shopCard).join('')}
+    </div>
+    <label class="add-row new-list">${svg(I.plus, 22)}<input id="new-shop-list" placeholder="${t('newListPh')}" aria-label="${t('newListLabel')}" enterkeyhint="done"></label>`;
 }
+
+// drag a row by its handle (mouse, finger, pen) inside its list; arrow keys on the handle move it one place
+function shopOrder(ul) { S.reorderShopping([...ul.querySelectorAll(':scope > li[data-id]')].map((li) => li.dataset.id)); render(); }
+app.addEventListener('pointerdown', (e) => {
+  const h = e.target.closest('[data-drag]');
+  if (!h) return;
+  e.preventDefault();
+  const li = h.closest('li'), ul = li.parentElement;
+  li.classList.add('dragging');
+  const move = (ev) => {
+    const rows = [...ul.querySelectorAll(':scope > li[data-id]')].filter((x) => x !== li);
+    const next = rows.find((x) => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+    if (next) { if (li.nextElementSibling !== next) ul.insertBefore(li, next); }
+    else if (rows.length && li !== rows.at(-1).nextElementSibling) rows.at(-1).after(li);
+  };
+  // listen on window: moving the row in the DOM would drop a pointer capture on the handle
+  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); li.classList.remove('dragging'); shopOrder(ul); };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+});
 
 // ---------- settings ----------
 function settings() {
@@ -743,6 +798,9 @@ app.addEventListener('click', (e) => {
     case 'pantry-clear': S.clearPantry(); break;
     case 'toggle': S.toggleShopping(id); break;
     case 'clear-done': S.clearDone(); break;
+    case 'shop-edit': ui.shopEdit = !ui.shopEdit; render(); break;
+    case 'shop-del': { const old = S.deleteShopping(id); render(); toast(t('itemDeleted'), 5000, [t('undo'), () => { S.restoreShopping(old); render(); }]); break; }
+    case 'shop-list-del': S.deleteShopList(id); render(); break;
     case 'sync-now': S.syncNow().then(() => S.sync.state === 'ok' && toast(t('synced'))); break;
     case 'sync-off': S.setSyncConfig(null); toast(t('syncDisconnected')); break;
     case 'export': exportBackup(); break;
@@ -814,6 +872,17 @@ app.addEventListener('input', (e) => {
 });
 
 app.addEventListener('keydown', (e) => {
+  const h = e.target.closest && e.target.closest('[data-drag]');
+  if (h && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    e.preventDefault();
+    const li = h.closest('li');
+    const to = e.key === 'ArrowUp' ? li.previousElementSibling : li.nextElementSibling;
+    if (!to || !to.dataset.id) return;
+    e.key === 'ArrowUp' ? to.before(li) : to.after(li);
+    shopOrder(li.parentElement);
+    app.querySelector(`[data-drag="${CSS.escape(h.dataset.drag)}"]`)?.focus();
+    return;
+  }
   if (e.key !== 'Enter' || e.isComposing) return;
   // Enter in a step confirms it and opens the next one (Shift+Enter still makes a line break)
   const step = e.target.closest && e.target.closest('#step-list .step-row');
@@ -832,7 +901,9 @@ app.addEventListener('keydown', (e) => {
     return;
   }
   if (e.target.id === 'pantry-input' && e.target.value.trim()) { S.addPantry(e.target.value); }
-  else if (e.target.id === 'shop-input' && e.target.value.trim()) { S.addShoppingText(e.target.value); }
+  else if (e.target.classList.contains('shop-add') && e.target.value.trim()) { S.addShoppingText(e.target.value, e.target.dataset.list); }
+  else if (e.target.id === 'new-shop-list' && e.target.value.trim()) { S.addShopList(e.target.value); render(); }
+  else if (e.target.matches('[data-shop-field], [data-shop-rename]')) { e.target.blur(); }
   else return;
   e.preventDefault();
 });
@@ -856,6 +927,9 @@ app.addEventListener('change', async (e) => {
   if ((e.target.name === 'color' || e.target.name === 'icon') && e.target.closest('form[data-form=book]')) { redrawPhotoField(); return; }
   if (e.target.dataset.placeRecipe) { S.togglePlace(e.target.dataset.placeRecipe, e.target.dataset.placeBook, e.target.dataset.placeCat); return; }
   if (e.target.closest('#ing-list')) growIngList();
+  if (e.target.dataset.shopField) { const v = e.target.value.trim(); if (v || e.target.dataset.shopField === 'qty') S.updateShopping(e.target.dataset.id, { [e.target.dataset.shopField]: v }); else e.target.value = S.shopping().find((x) => x.id === e.target.dataset.id)?.name || ''; return; }
+  if (e.target.dataset.shopList !== undefined) { S.updateShopping(e.target.dataset.shopList, { list: e.target.value }); render(); return; }
+  if (e.target.dataset.shopRename) { S.renameShopList(e.target.dataset.shopRename, e.target.value); return; }
   if (e.target.id === 'staples') { S.setStaples(e.target.value); toast(t('saved')); }
   if (e.target.id === 'form-photo' && e.target.files[0]) {
     try {
@@ -1061,6 +1135,7 @@ async function exportPdf(r) {
 
 S.subscribe(() => {
   if (app.querySelector('form[data-form=recipe], form[data-form=book], form[data-form=bundle], #pick-search')) return; // a sync while typing would otherwise reset the form
+  if (app.querySelector('.shop-edit')) return; // editing the shopping list: own actions redraw themselves, a sync must not reset typed text
   if (app.querySelector('.place-book')) return; // tick lists: the checkbox already shows the change, a redraw would steal fast clicks
   render();
 });

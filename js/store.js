@@ -166,16 +166,68 @@ export function setStaples(text) {
 // --- shopping list ---
 export const shopping = () => live(data.shopping);
 
-export function addShopping(items) {
+export function addShopping(items, list = '') {
   const stamp = now();
-  data.shopping = [...data.shopping, ...items.map((i) => ({ id: uid(), name: i.name, qty: i.qty || '', recipeId: i.recipeId || null, done: false, updatedAt: stamp }))];
+  let order = Math.max(-1, ...live(data.shopping).filter((s) => (s.list || '') === list && Number.isFinite(s.order)).map((s) => s.order));
+  data.shopping = [...data.shopping, ...items.map((i) => ({ id: uid(), name: i.name, qty: i.qty || '', recipeId: i.recipeId || null, done: false, list, order: ++order, updatedAt: stamp }))];
   save();
 }
 
-export function addShoppingText(text) {
+export function addShoppingText(text, list = '') {
   const p = parseIngredient(text);
   if (!p) return;
-  addShopping([{ name: p.name, qty: [p.amountMax ?? p.amount ?? '', p.unit].filter((x) => x !== '').join(' ') }]);
+  addShopping([{ name: p.name, qty: [p.amountMax ?? p.amount ?? '', p.unit].filter((x) => x !== '').join(' ') }], list);
+}
+
+export function updateShopping(id, fields) {
+  if (fields.list !== undefined) { // moved to another list: goes to its end
+    const ends = live(data.shopping).filter((s) => (s.list || '') === fields.list && Number.isFinite(s.order)).map((s) => s.order);
+    fields = { ...fields, order: Math.max(-1, ...ends) + 1 };
+  }
+  data.shopping = data.shopping.map((s) => (s.id === id ? { ...s, ...fields, updatedAt: now() } : s));
+  save();
+}
+
+// returns the removed item, so it can be put back (undo)
+export function deleteShopping(id) {
+  const old = data.shopping.find((s) => s.id === id);
+  data.shopping = data.shopping.map((s) => (s.id === id ? { id, deleted: true, updatedAt: now() } : s));
+  save();
+  return old;
+}
+
+export function restoreShopping(item) {
+  data.shopping = data.shopping.map((s) => (s.id === item.id ? { ...item, updatedAt: now() } : s));
+  save();
+}
+
+// ids in their new order; only items whose place changed get a new stamp (fewer sync conflicts)
+export function reorderShopping(ids) {
+  const stamp = now();
+  const pos = new Map(ids.map((id, i) => [id, i]));
+  data.shopping = data.shopping.map((s) => (pos.has(s.id) && s.order !== pos.get(s.id) ? { ...s, order: pos.get(s.id), updatedAt: stamp } : s));
+  save();
+}
+
+export const shopLists = () => live(data.shopLists).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+export function addShopList(title) {
+  const stamp = now();
+  data.shopLists = [...data.shopLists, { id: uid(), title: String(title).trim(), createdAt: stamp, updatedAt: stamp }];
+  save();
+}
+
+export function renameShopList(id, title) {
+  data.shopLists = data.shopLists.map((l) => (l.id === id ? { ...l, title: String(title).trim() || l.title, updatedAt: now() } : l));
+  save();
+}
+
+// its items go back to the general list, nothing is lost
+export function deleteShopList(id) {
+  const stamp = now();
+  data.shopLists = data.shopLists.map((l) => (l.id === id ? { id, deleted: true, updatedAt: stamp } : l));
+  data.shopping = data.shopping.map((s) => (!s.deleted && s.list === id ? { ...s, list: '', updatedAt: stamp } : s));
+  save();
 }
 
 export function toggleShopping(id) {
