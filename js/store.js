@@ -224,13 +224,11 @@ export function moveShopping(id, list, ids, extra = {}) {
 // own order (dragged, 0.19.0) first, then the order they were made in
 export const shopLists = () => live(data.shopLists).sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.createdAt.localeCompare(b.createdAt));
 
-export function reorderShopLists(ids) {
-  const stamp = now();
-  const pos = new Map(ids.map((x, i) => [x, i]));
-  data.shopLists = data.shopLists.map((l) => (pos.has(l.id) && l.order !== pos.get(l.id) ? { ...l, order: pos.get(l.id), updatedAt: stamp } : l));
+export const shopOrder = () => data.shopOrder.keys;
+export function setShopOrder(keys) {
+  data.shopOrder = { keys, updatedAt: now() };
   save();
 }
-
 export function addShopList(title) {
   const stamp = now();
   const id = uid();

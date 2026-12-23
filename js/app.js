@@ -6,7 +6,7 @@ import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 import Sortable from './vendor/sortable.esm.js';
 
-export const VERSION = '0.19.1';
+export const VERSION = '0.19.2';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -663,14 +663,14 @@ function shop() {
           <span class="name">${esc(i.name)}</span><span class="qty">${esc(i.qty)}</span></button>
         ${x('shop-del', i.id, t('deleteItemX', i.name))}</li>`;
   const addRow = (list) => `<li class="add-li"><label class="add-row">${svg(I.plus, 22)}<input id="shop-input-${esc(list || 'g')}" class="shop-add" data-list="${esc(list)}" placeholder="${t('shopPh')}" aria-label="${t('shopLabel')}" enterkeyhint="done"></label></li>`;
-  const group = (k, list_) => `<section class="card-box shop-group">
+  const group = (k, list_) => `<section class="card-box shop-group" data-key="${esc(k === 'other' || k === 'gone' ? k : 'recipe:' + k)}">
       <h2 class="group-title"><span class="dot" style="background:${k === 'other' ? 'var(--p2)' : tint(k)}"></span>${esc(k === 'other' ? t('other') : title(k))}</h2>
       <ul data-list="" data-group="${esc(k)}">${list_.map(itemRow).join('')}${k === 'other' ? addRow('') : ''}</ul>
     </section>`;
   const shopCard = (l) => {
     const list_ = sorted(items.filter((i) => i.list === l.id));
     if (ui.listDelete === l.id) { // ask what happens to the items; an empty list goes without asking
-      return `<section class="card-box shop-group shop-list" data-list-id="${esc(l.id)}"><div class="list-ask" role="group" aria-label="${t('deleteListQ', l.title)}">
+      return `<section class="card-box shop-group shop-list" data-list-id="${esc(l.id)}" data-key="list:${esc(l.id)}"><div class="list-ask" role="group" aria-label="${t('deleteListQ', l.title)}">
         <p><strong>${t('deleteListQ', l.title)}</strong><br><span class="muted small">${t('deleteListItems', list_.length)}</span></p>
         <div class="row"><button class="btn small" data-action="shop-list-del-keep" data-id="${esc(l.id)}">${t('listItemsToOther')}</button>
         <button class="btn small danger" data-action="shop-list-del-all" data-id="${esc(l.id)}">${t('listItemsDelete')}</button>
@@ -679,18 +679,23 @@ function shop() {
     const head = editing === 'list:' + l.id
       ? `<form class="list-form" data-form="shop-list" data-id="${esc(l.id)}"><input id="sl-name" name="title" value="${esc(l.title)}" aria-label="${t('listName')}" enterkeyhint="done"><button type="submit" hidden></button></form>`
       : `<span class="dot" style="background:${tint(l.id)}"></span><button class="list-name" data-action="shop-edit-list" data-id="${esc(l.id)}" aria-label="${t('renameList', l.title)}">${esc(l.title)}</button>`;
-    return `<section class="card-box shop-group shop-list" data-list-id="${esc(l.id)}">
+    return `<section class="card-box shop-group shop-list" data-list-id="${esc(l.id)}" data-key="list:${esc(l.id)}">
       <h2 class="group-title list-title" aria-description="${t('listDragHint')}">${head}${x('shop-list-del', l.id, t('deleteList', l.title))}</h2>
       <ul data-list="${esc(l.id)}">${list_.map(itemRow).join('')}${addRow(l.id)}</ul>
     </section>`;
+  };
+  // every card can be put in order by its title; cards not placed yet: recipes on top, own lists at the end
+  const cards = () => {
+    const saved = new Map(S.shopOrder().map((k, i) => [k, i]));
+    const all = [...order.map((k) => [k === 'gone' ? 'gone' : 'recipe:' + k, -1, group(k, groups.get(k))]),
+      ['other', -1, group('other', groups.get('other') || [])], ...lists.map((l) => ['list:' + l.id, Infinity, shopCard(l)])];
+    return all.map((c, i) => [saved.has(c[0]) ? saved.get(c[0]) : c[1], i, c[2]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((c) => c[2]).join('');
   };
   return `<header class="page-head shop-head">
       <div><p class="muted">${t('shopSummary', open, items.length - open)}</p><h1>${t('shopTitle')}</h1></div>
       ${items.some((i) => i.done) ? `<button class="btn small" data-action="clear-done">${t('clearDone')}</button>` : ''}
     </header>
-    ${order.map((k) => group(k, groups.get(k))).join('')}
-    ${group('other', groups.get('other') || [])}
-    <div class="shop-lists">${lists.map(shopCard).join('')}</div>
+    <div class="shop-cards">${cards()}</div>
     <div class="new-list" data-new-list><label class="add-row">${svg(I.plus, 22)}<input id="new-shop-list" placeholder="${t('newListPh')}" aria-label="${t('newListLabel')}" enterkeyhint="done"></label></div>`;
 }
 
@@ -731,14 +736,20 @@ function initShopSort() {
       },
     }));
   }
-  // shop lists themselves: hold (finger) or drag (mouse) the title to bring the cards in order
-  const wrap = app.querySelector('.shop-lists');
+  // the cards themselves: hold (finger) or drag (mouse) a title to bring them in order
+  const wrap = app.querySelector('.shop-cards');
   if (wrap) sortables.push(Sortable.create(wrap, {
-    group: 'lists', draggable: '.shop-list', handle: '.list-title', filter: '.shop-x, input', preventOnFilter: false, animation: 150,
+    group: 'cards', draggable: '.shop-group', handle: '.group-title', filter: '.shop-x, input, .list-ask', preventOnFilter: false, animation: 150,
     delay: 300, delayOnTouchOnly: true, touchStartThreshold: 6, forceFallback: true, fallbackTolerance: 4, fallbackOnBody: true,
     ghostClass: 'sort-ghost', dragClass: 'sort-drag', scroll: true, scrollSensitivity: 90,
     onStart: () => { ui.sorting = true; navigator.vibrate?.(15); },
-    onEnd: () => { ui.sorting = false; S.reorderShopLists([...wrap.querySelectorAll(':scope > .shop-list')].map((x) => x.dataset.listId)); render(); },
+    onEnd: () => {
+      ui.sorting = false;
+      const shown = [...wrap.querySelectorAll(':scope > .shop-group')].map((x) => x.dataset.key);
+      const gone = S.shopOrder().filter((k) => !shown.includes(k)); // keep places of cards not shown right now (empty recipe groups)
+      S.setShopOrder([...shown, ...gone]);
+      render();
+    },
   }));
   const zone = app.querySelector('[data-new-list]');
   if (zone) sortables.push(Sortable.create(zone, { group: { name: 'shop', pull: false, put: true }, draggable: '.shop-item', ghostClass: 'sort-ghost' }));

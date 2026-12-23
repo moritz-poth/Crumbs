@@ -3,7 +3,7 @@
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const now = () => new Date().toISOString();
 
-export const emptyData = () => ({ version: 1, recipes: [], books: [], bundles: [], pantry: [], shopping: [], shopLists: [], staples: { list: DEFAULT_STAPLES.slice(), updatedAt: '' } });
+export const emptyData = () => ({ version: 1, recipes: [], books: [], bundles: [], pantry: [], shopping: [], shopLists: [], shopOrder: { keys: [], updatedAt: '' }, staples: { list: DEFAULT_STAPLES.slice(), updatedAt: '' } });
 export const DEFAULT_STAPLES = ['Salz', 'Pfeffer', 'Öl', 'Olivenöl', 'Wasser', 'Zucker'];
 
 // the units offered in the recipe form, in the order of the dropdown (metric, spoons, pieces, US)
@@ -188,6 +188,7 @@ export function mergeData(local, remote) {
     shopping: mergeLists(l.shopping, r.shopping),
     shopLists: mergeLists(l.shopLists, r.shopLists),
     staples: (l.staples.updatedAt || '') >= (r.staples.updatedAt || '') ? l.staples : r.staples,
+    shopOrder: (l.shopOrder.updatedAt || '') >= (r.shopOrder.updatedAt || '') ? l.shopOrder : r.shopOrder,
   };
 }
 
@@ -353,6 +354,10 @@ export function normalizeImport(raw) {
       id: String(l.id || uid()), title: String(l.title || 'Liste'), ...(Number.isFinite(l.order) ? { order: l.order } : {}), createdAt: String(l.createdAt || stamp),
       updatedAt: String(l.updatedAt || stamp), ...(l.deleted ? { deleted: true } : {}),
     })),
+    // order of the cards on the shopping page (0.19.2): 'recipe:<id>', 'other', 'gone', 'list:<id>'; newest order wins
+    shopOrder: data.shopOrder && Array.isArray(data.shopOrder.keys)
+      ? { keys: data.shopOrder.keys.map(String).slice(0, 500), updatedAt: String(data.shopOrder.updatedAt || stamp) }
+      : { keys: [], updatedAt: '' },
     staples: data.staples && Array.isArray(data.staples.list)
       ? { list: data.staples.list.map(String), updatedAt: String(data.staples.updatedAt || stamp) }
       : { list: DEFAULT_STAPLES.slice(), updatedAt: '' },
