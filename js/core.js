@@ -16,7 +16,7 @@ export const UNIT_GROUPS = [
 const UNIT_ALIAS = {
   gramm: 'g', gr: 'g', kilo: 'kg', kilogramm: 'kg', milliliter: 'ml', liter: 'l', el: 'EL', essl: 'EL', esslöffel: 'EL', tl: 'TL', teel: 'TL', teelöffel: 'TL',
   msp: 'Msp.', messerspitze: 'Msp.', prisen: 'Prise', tropfen: 'Tropfen', spritzer: 'Spritzer', stück: 'Stk.', stk: 'Stk.', st: 'Stk.',
-  zehen: 'Zehe', scheiben: 'Scheibe', bünde: 'Bund', zweige: 'Zweig', blätter: 'Blatt', stangen: 'Stange', dosen: 'Dose',
+  zehen: 'Zehe', scheiben: 'Scheibe', stängel: 'Stängel', stiele: 'Stiel', stiel: 'Stiel', bünde: 'Bund', zweige: 'Zweig', blätter: 'Blatt', stangen: 'Stange', dosen: 'Dose',
   packung: 'Pck.', packungen: 'Pck.', pck: 'Pck.', pkg: 'Pck.', päckchen: 'Pck.', tassen: 'Tasse', gläser: 'Glas',
   cups: 'cup', tablespoon: 'tbsp', tablespoons: 'tbsp', teaspoon: 'tsp', teaspoons: 'tsp', ounce: 'oz', ounces: 'oz', pound: 'lb', pounds: 'lb', lbs: 'lb',
   pfund: 'lb', pint: 'pt', pints: 'pt', quart: 'qt', quarts: 'qt', sticks: 'stick',
@@ -44,9 +44,20 @@ export function parseRange(text) {
 }
 
 // "400 ml Kokosmilch" → { amount: 400, unit: 'ml', name: 'Kokosmilch' }; accepts "1/2", "1,5", "1½", "½", bullets.
-export function parseIngredient(line) {
+// "Wasser 200 ml", "Fischsauce 2 EL (vegan: Salz)": amount after the name, as cookbooks print it in columns →
+// "200 ml Wasser". Only with a known unit after the number: "Mehl Type 405" and "Gewürz Nr 5" stay as written
+function trailingAmount(s) {
+  const m = s.match(/^(.+?)\s+((?:\d+(?:[.,]\d+)?|\d+\s*\/\s*\d+|[½¼¾⅓⅔⅛])(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?)(?:\s*([A-Za-zÄÖÜäöüß]+)\.?)?\s*(\([^()]*\))?$/);
+  if (!m || /[\d\-–/]\s*$/.test(m[1])) return null; // "Chili 1 TL - 1 EL": two amounts, leave as written
+  if (m[3] && !UNIT_ALIAS[m[3].toLowerCase()] && !UNIT_ALIAS[m[3].toLowerCase().replace(/\.$/, '')]) return null;
+  if (!m[3]) return null;
+  return parseIngredient(`${m[2]} ${m[3] || ''} ${m[1]}${m[4] ? ' ' + m[4] : ''}`.replace(/\s+/g, ' '), true);
+}
+
+export function parseIngredient(line, noTrailing = false) {
   let s = String(line).trim().replace(/^[-*•·]\s*/, '');
   if (!s) return null;
+  if (!noTrailing && !/^[\d½¼¾⅓⅔⅛]/.test(s)) { const t = trailingAmount(s); if (t) return t; }
   let amount = null;
   let max = null;
   let m;
@@ -264,6 +275,7 @@ function cleanIngredient(i) {
   else if (i && typeof i === 'object') {
     out = { amount: Number.isFinite(i.amount) ? i.amount : null, unit: String(i.unit || ''), name: String(i.name || '') };
     if (out.amount !== null && Number.isFinite(i.amountMax) && i.amountMax > out.amount) out.amountMax = i.amountMax;
+    if (out.amount === null && !out.unit) out = trailingAmount(out.name.trim()) || out; // imports before 0.16.2 kept "Wasser 200 ml" as name
   }
   if (out && i && typeof i === 'object' && i.group) out.group = String(i.group);
   return out;

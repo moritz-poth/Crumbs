@@ -255,3 +255,18 @@ test('shop lists and item order survive normalize and merge', () => {
   const m = mergeData({ shopLists: [{ id: 'L1', title: 'Edeka neu', updatedAt: '2027-01-01' }] }, d);
   assert.equal(m.shopLists[0].title, 'Edeka neu');
 });
+
+test('parseIngredient takes the amount after the name (cookbook columns)', () => {
+  assert.deepEqual(parseIngredient('Wasser 200 ml'), { amount: 200, unit: 'ml', name: 'Wasser' });
+  assert.deepEqual(parseIngredient('Galangal 5 Scheiben'), { amount: 5, unit: 'Scheibe', name: 'Galangal' });
+  assert.deepEqual(parseIngredient('Zitronengras zerdrückt 2 Stängel'), { amount: 2, unit: 'Stängel', name: 'Zitronengras zerdrückt' });
+  assert.deepEqual(parseIngredient('Fischsauce 2 EL (vegane Option: 1 TL Salz)'), { amount: 2, unit: 'EL', name: 'Fischsauce (vegane Option: 1 TL Salz)' });
+  assert.deepEqual(parseIngredient('Weizenmehl Type 405'), { amount: null, unit: '', name: 'Weizenmehl Type 405' });
+  assert.equal(parseIngredient('Chilipulver 1 TL - 1 EL (je nach Schärfe)').name, 'Chilipulver 1 TL - 1 EL (je nach Schärfe)');
+  assert.deepEqual(parseIngredient('Rote Linsen 2-3 Tassen'), { amount: 2, amountMax: 3, unit: 'Tasse', name: 'Rote Linsen' });
+  assert.deepEqual(parseIngredient('Salz'), { amount: null, unit: '', name: 'Salz' });
+  assert.deepEqual(parseIngredient('400 ml Kokosmilch'), { amount: 400, unit: 'ml', name: 'Kokosmilch' });
+  // names saved by older versions are fixed on load too
+  const d = normalizeImport({ recipes: [{ title: 'T', ingredients: [{ name: 'Wasser 200 ml', amount: null, unit: '' }, { name: 'Gewürz Nr 5', amount: null, unit: '' }] }] });
+  assert.deepEqual(d.recipes[0].ingredients.map((i) => [i.amount, i.unit, i.name]), [[200, 'ml', 'Wasser'], [null, '', 'Gewürz Nr 5']]);
+});
