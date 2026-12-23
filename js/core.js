@@ -95,9 +95,16 @@ export function formatAmount(n) {
 export const formatRange = (ing, factor = 1) => formatAmount(ing.amount * factor) + (ing.amountMax ? `–${formatAmount(ing.amountMax * factor)}` : '');
 
 // "500 g", "2–3 Stk." – an amount without unit counts pieces
+// units are stored in the singular; shown in the plural above 1 ("3 Blätter", "1½ Zehen"). Abbreviations and
+// units that do not change (Bund, Becher, Würfel, Stängel …) are not listed
+const PLURAL = { Zehe: 'Zehen', Scheibe: 'Scheiben', Zweig: 'Zweige', Blatt: 'Blätter', Stange: 'Stangen', Dose: 'Dosen', Tasse: 'Tassen',
+  Glas: 'Gläser', Prise: 'Prisen', Stiel: 'Stiele', cup: 'cups', stick: 'sticks', pinch: 'pinches', dash: 'dashes' };
+
 export function formatIngredient(ing, factor = 1) {
   const has = ing.amount !== null && ing.amount !== undefined;
-  return [has ? formatRange(ing, factor) : '', normalizeUnit(ing.unit) || (has ? 'Stk.' : '')].filter(Boolean).join(' ');
+  const unit = normalizeUnit(ing.unit) || (has ? 'Stk.' : '');
+  const many = has && (ing.amountMax ?? ing.amount) * factor > 1;
+  return [has ? formatRange(ing, factor) : '', (many && PLURAL[unit]) || unit].filter(Boolean).join(' ');
 }
 
 // --- matching "what can I cook" ---

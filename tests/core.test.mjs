@@ -270,3 +270,15 @@ test('parseIngredient takes the amount after the name (cookbook columns)', () =>
   const d = normalizeImport({ recipes: [{ title: 'T', ingredients: [{ name: 'Wasser 200 ml', amount: null, unit: '' }, { name: 'Gewürz Nr 5', amount: null, unit: '' }] }] });
   assert.deepEqual(d.recipes[0].ingredients.map((i) => [i.amount, i.unit, i.name]), [[200, 'ml', 'Wasser'], [null, '', 'Gewürz Nr 5']]);
 });
+
+test('formatIngredient shows units in the plural above 1', () => {
+  assert.equal(formatIngredient({ amount: 3, unit: 'Blatt' }), '3 Blätter');
+  assert.equal(formatIngredient({ amount: 1, unit: 'Blatt' }), '1 Blatt');
+  assert.equal(formatIngredient({ amount: 0.5, unit: 'Zehe' }), '½ Zehe');
+  assert.equal(formatIngredient({ amount: 1.5, unit: 'Zehe' }), '1½ Zehen');
+  assert.equal(formatIngredient({ amount: 1, unit: 'Dose' }, 2), '2 Dosen'); // scaled with servings
+  assert.equal(formatIngredient({ amount: 1, amountMax: 2, unit: 'Prise' }), '1–2 Prisen');
+  assert.equal(formatIngredient({ amount: 3, unit: 'Bund' }), '3 Bund');
+  assert.equal(formatIngredient({ amount: 3, unit: 'g' }), '3 g');
+  assert.equal(parseIngredient('3 Blätter Lorbeer').unit, 'Blatt'); // stored singular
+});
