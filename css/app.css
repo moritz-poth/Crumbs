@@ -429,23 +429,23 @@ img.photo.loaded { opacity: 1; }
 .v-steps li { padding: 3px 0; }
 .v-rest { flex: 1; display: flex; flex-direction: column; }
 .variant-actions { margin-top: auto; padding-top: 14px; flex-wrap: wrap; }
-/* comparing: all columns share the rows of one grid (head, one per ingredient, rest); two columns fit on a phone */
-.compare.aligned { display: grid; grid-auto-flow: column; grid-auto-columns: min(300px, 43vw); grid-template-rows: auto repeat(var(--rows), auto) 1fr; gap: 0 10px; }
-.aligned .variant { display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; padding-inline: 10px; hyphens: auto; }
+/* comparing: all columns share the rows of one grid (head, one per ingredient, rest); same card size as without comparing */
+.compare.aligned { display: grid; grid-auto-flow: column; grid-auto-columns: min(300px, 82vw); grid-template-rows: auto repeat(var(--rows), auto) 1fr; gap: 0 14px; }
+.aligned .variant { display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; hyphens: auto; }
 .aligned .v-ing { display: grid; grid-row: 2 / -2; grid-template-rows: subgrid; }
 .aligned .v-top { display: flex; flex-direction: column; }
 .aligned .v-top h3 { margin-top: auto; padding-top: 14px; }
 .amt-btn { border: 0; background: none; padding: 4px 0; margin: -4px 0; font: inherit; font-weight: 700; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted var(--ring); text-underline-offset: 3px; }
 .pin-form { display: flex; align-items: center; gap: 6px; }
 .pin-form input { width: 76px; min-width: 0; padding: 3px 8px; font-size: 16px; border: 1px solid var(--ring); border-radius: 8px; background: #fff; }
-.v-ing .pinned { background: var(--p1); box-shadow: -10px 0 var(--p1), 10px 0 var(--p1); }
+.v-ing .pinned { background: var(--p1); box-shadow: -14px 0 var(--p1), 14px 0 var(--p1); }
+.variant.fav .pinned { box-shadow: -13px 0 var(--p1), 13px 0 var(--p1); }
 .pin-line { margin: 0 0 14px; }
 .pin-line p { margin: 0; }
-.aligned .variant-title { font-size: 15px; }
 @media (min-width: 900px) {
   .grid.as-list { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; column-gap: 28px; }
   /* variants run to the window's right edge (sidebar 240 + main padding 40), not to the end of the text column */
   .compare { width: calc(100vw - 280px); margin: 0; padding: 2px 40px 16px 0; scroll-padding-inline: 0; }
   .variant { flex: 1 0 280px; max-width: 360px; }
-  .compare.aligned { grid-auto-columns: minmax(240px, 360px); }
+  .compare.aligned { grid-auto-columns: minmax(280px, 360px); }
 }
