@@ -435,6 +435,12 @@ img.photo.loaded { opacity: 1; }
 .aligned .v-ing { display: grid; grid-row: 2 / -2; grid-template-rows: subgrid; }
 .aligned .v-top { display: flex; flex-direction: column; }
 .aligned .v-top h3 { margin-top: auto; padding-top: 14px; }
+.amt-btn { border: 0; background: none; padding: 4px 0; margin: -4px 0; font: inherit; font-weight: 700; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted var(--ring); text-underline-offset: 3px; }
+.pin-form { display: flex; align-items: center; gap: 6px; }
+.pin-form input { width: 76px; min-width: 0; padding: 3px 8px; font-size: 16px; border: 1px solid var(--ring); border-radius: 8px; background: #fff; }
+.v-ing .pinned { background: var(--p1); box-shadow: -10px 0 var(--p1), 10px 0 var(--p1); }
+.pin-line { margin: 0 0 14px; }
+.pin-line p { margin: 0; }
 .aligned .variant-title { font-size: 15px; }
 @media (min-width: 900px) {
   .grid.as-list { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; column-gap: 28px; }

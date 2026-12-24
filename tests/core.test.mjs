@@ -309,3 +309,18 @@ test('compareIngredients aligns the same ingredients, scales to the largest serv
   assert.equal(compareIngredients([rec(2, ['1 EL Thai-Süßchili-Paste']), rec(2, ['1 EL Thai-Chili-Paste'])]).rows.length, 1);
   assert.equal(JSON.stringify([a, b]), before); // the recipes themselves stay untouched
 });
+
+test('compareIngredients with a pinned amount scales every recipe to it', () => {
+  const rec = (id, servings, list) => ({ id, servings, ingredients: list.map((x) => parseIngredient(x)) });
+  const list = [rec('a', 2, ['400 g Tofu, gewürfelt', '2 EL Sojasauce', 'Salz']), rec('b', 2, ['200 g weicher Tofu', '100 g Räuchertofu', '3-4 Chilis']), rec('c', 1, ['2 Stk. Tofu', '1 Chili'])];
+  const pin = { recipe: 'a', index: 0, name: 'Tofu, gewürfelt', unit: 'g', amount: 600 };
+  const { rows, factors, pinned } = compareIngredients(list, pin);
+  const text = (cell) => cell.map((i) => formatIngredient(i)).join('+');
+  assert.deepEqual(factors, [1.5, 2, null]);
+  assert.deepEqual(pinned.map(text), ['600 g', '400 g+200 g', '4 Stk.']);
+  assert.ok(rows.some((r) => r.map(text).join('|') === '3 EL||'));
+  assert.ok(rows.some((r) => r.map(text).join('|') === '|6–8 Stk.|2 Stk.'));
+  assert.equal(compareIngredients(list, { ...pin, name: 'Reis' }).factors, null); // recipe edited meanwhile
+  assert.equal(formatAmount(0.03), '0,03');
+  assert.equal(formatAmount(1.04), '1');
+});

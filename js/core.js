@@ -83,12 +83,13 @@ export function parseIngredient(line, noTrailing = false) {
 
 export function formatAmount(n) {
   if (n === null || n === undefined || Number.isNaN(n)) return '';
+  if (n > 0 && n < 0.095) return String(Math.max(0.01, Number(n.toFixed(2)))).replace('.', ','); // not "0" when scaled far down
   const whole = Math.floor(n + 1e-9);
   const frac = n - whole;
   const sym = [[0.125, '⅛'], [0.25, '¼'], [1 / 3, '⅓'], [0.5, '½'], [2 / 3, '⅔'], [0.75, '¾']].find(([v]) => Math.abs(frac - v) < 0.02);
   if (frac < 0.02) return String(whole);
   if (sym && n < 10) return (whole ? whole : '') + sym[1];
-  return (n < 10 ? n.toFixed(1) : String(Math.round(n))).replace('.', ',');
+  return String(n < 10 ? Number(n.toFixed(1)) : Math.round(n)).replace('.', ',');
 }
 
 // "2", "2–3"
@@ -213,18 +214,23 @@ function sameUnits(cells) {
   }
 }
 
-// → { servings, rows }: every row holds one cell per recipe, a cell the matching ingredients (none = []; two when
-// the recipe uses it twice). Amounts are scaled to the largest servings (scaling down gives half eggs). What most recipes share comes first.
-export function compareIngredients(recipes) {
+const unitOf = (i) => normalizeUnit(i.unit) || 'Stk.';
+
+// → { servings, rows, factors, pinned }: every row holds one cell per recipe, a cell the matching ingredients (none = []; two when
+// the recipe uses it twice). `index` is the ingredient's place in its recipe. Amounts are scaled to the largest servings (scaling down gives half eggs). What most recipes share comes first.
+// pin = { recipe, index, name, unit, amount }: this ingredient gets this amount, and so does the same ingredient of the
+// other recipes; each recipe is scaled as a whole. `factors` holds the scaling per recipe, null = no comparable amount
+// there, that recipe stays at `servings`. A pin that no longer fits (recipe edited) is ignored: factors = null.
+export function compareIngredients(recipes, pin = null) {
   const servings = Math.max(...recipes.map((r) => r.servings || 2));
   const rows = [];
   recipes.forEach((r, n) => {
     const factor = servings / (r.servings || 2);
-    for (const ing of r.ingredients || []) {
+    for (const [index, ing] of (r.ingredients || []).entries()) {
       const keys = nameKeys(ing.name);
       const row = rows.find((x) => keys.some((k) => x.keys.includes(k)))
         || rows.find((x) => keys.some((k) => x.keys.some((o) => endsIn(k, o) || endsIn(o, k))));
-      const scaled = { ...ing, amount: (ing.amount ?? null) === null ? null : ing.amount * factor, ...(ing.amountMax ? { amountMax: ing.amountMax * factor } : {}) };
+      const scaled = { ...ing, index, amount: (ing.amount ?? null) === null ? null : ing.amount * factor, ...(ing.amountMax ? { amountMax: ing.amountMax * factor } : {}) };
       if (row) { row.keys.push(...keys); row.cells[n].push(scaled); }
       else rows.push({ keys, cells: recipes.map((_, c) => (c === n ? [scaled] : [])) });
     }
@@ -232,7 +238,22 @@ export function compareIngredients(recipes) {
   const shared = (cells) => cells.filter((c) => c.length).length;
   const out = rows.map((x) => x.cells).sort((a, b) => shared(b) - shared(a));
   out.filter((c) => shared(c) > 1).forEach(sameUnits);
-  return { servings, rows: out };
+  const col = pin ? recipes.findIndex((r) => r.id === pin.recipe) : -1;
+  const row = col < 0 ? null : out.find((c) => c[col].some((i) => i.index === pin.index));
+  const own = row && row[col].find((i) => i.index === pin.index);
+  if (!own || !own.amount || own.name !== pin.name || unitOf(own) !== pin.unit) return { servings, rows: out, factors: null, pinned: null };
+  const factors = row.map((cell, c) => {
+    const sum = c === col ? own.amount : cell.filter((i) => unitOf(i) === pin.unit).reduce((a, i) => a + (i.amount || 0), 0);
+    return sum ? pin.amount / sum : null;
+  });
+  for (const cells of out) {
+    cells.forEach((cell, c) => cell.forEach((i) => {
+      if (factors[c] === null || (i.amount ?? null) === null) return;
+      i.amount *= factors[c];
+      if (i.amountMax) i.amountMax *= factors[c];
+    }));
+  }
+  return { servings, rows: out, factors, pinned: row };
 }
 
 // --- sync: every list item carries id + updatedAt; deletions stay as tombstones so they win on other devices ---

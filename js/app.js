@@ -1,12 +1,12 @@
 import * as S from './store.js';
 import { t, de } from './i18n.js';
-import { checkRecipe, compareIngredients, suggest, formatIngredient, formatRange, normalizeUnit, parseRange, UNIT_GROUPS, sourceLabel, iconFor, recipesIn, BOOK_COLORS, bookPalette, makeShare, unpackShare } from './core.js';
+import { checkRecipe, compareIngredients, suggest, formatIngredient, formatRange, normalizeUnit, parseRange, parseAmount, formatAmount, UNIT_GROUPS, sourceLabel, iconFor, recipesIn, BOOK_COLORS, bookPalette, makeShare, unpackShare } from './core.js';
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 import Sortable from './vendor/sortable.esm.js';
 
-export const VERSION = '0.20.0';
+export const VERSION = '0.21.0';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -63,7 +63,9 @@ function render() {
   const r = route();
   const views = { list, r: detail, edit, new: edit, b: bookView, bnew: bookForm, bedit: bookForm, place, empfangen: incoming, kochen: cook, einkauf: shop, einstellungen: settings, v: bundleView, vedit: bundleForm, vpick: bundlePick };
   const tab = { kochen: 'kochen', einkauf: 'einkauf', einstellungen: 'einstellungen' }[r.view] || 'list';
+  const across = app.querySelector('.compare')?.scrollLeft; // keep the column in view while comparing
   app.innerHTML = nav(tab) + `<main class="main" id="main">${(views[r.view] || list)(r.id, r.extra)}</main>`;
+  if (across && app.querySelector('.compare')) app.querySelector('.compare').scrollLeft = across;
   if (focused) document.getElementById(focused)?.focus();
   setTopColor(r);
   hydratePhotos();
@@ -462,12 +464,27 @@ function bundleView(id) {
   if (!v) return notFound();
   const list_ = S.variants(id).sort((a, b) => (b.id === v.favorite) - (a.id === v.favorite));
   const enc = encodeURIComponent;
-  const cmp = ui.compare === id && list_.length > 1 ? compareIngredients(list_) : null;
+  const cmp = ui.compare === id && list_.length > 1 ? compareIngredients(list_, ui.pin) : null;
   const line = (i) => `${(i.amount ?? null) !== null || i.unit ? `<span class="amt">${esc(formatIngredient(i))}</span> ` : ''}${esc(i.name)}`;
+  // while comparing, an amount is a button: tap = set it, everything else follows in proportion
+  const amt = (r, i) => {
+    if (!i.amount) return line(i);
+    const unit = normalizeUnit(i.unit) || 'Stk.';
+    if (ui.pinEdit && ui.pinEdit.recipe === r.id && ui.pinEdit.index === i.index) {
+      return `<form class="pin-form" data-form="pin" data-recipe="${esc(r.id)}" data-index="${i.index}" data-name="${esc(i.name)}" data-unit="${esc(unit)}">
+        <input id="pin-in" name="amount" inputmode="decimal" enterkeyhint="done" value="${esc(formatAmount(i.amount))}" aria-label="${t('pinEdit', i.name)}"> <span class="amt">${esc(unit)}</span></form>${esc(i.name)}`;
+    }
+    return `<button class="amt amt-btn" data-action="pin-edit" data-recipe="${esc(r.id)}" data-index="${i.index}" aria-label="${t('pinEdit', `${formatIngredient(i)} ${i.name}`)}">${esc(formatIngredient(i))}</button> ${esc(i.name)}`;
+  };
+  const portions = (r, c) => {
+    const own = r.servings || 2;
+    if (cmp && cmp.factors) return cmp.factors[c] === null ? t('pinNot', cmp.servings) : t('pinServings', formatAmount(cmp.servings * cmp.factors[c]), own);
+    return cmp && cmp.servings !== own ? t('compareServings', cmp.servings, own) : t('servingsShort', own);
+  };
   const col = (r, c) => {
     const fav = r.id === v.favorite;
     const ing = cmp
-      ? cmp.rows.map((cells) => (cells[c].length ? `<li>${cells[c].map((i) => `<div>${line(i)}</div>`).join('')}</li>` : `<li aria-label="${t('notInRecipe')}"></li>`)).join('')
+      ? cmp.rows.map((cells) => (cells[c].length ? `<li${cells === cmp.pinned ? ' class="pinned"' : ''}>${cells[c].map((i) => `<div>${amt(r, i)}</div>`).join('')}</li>` : `<li${cells === cmp.pinned ? ' class="pinned"' : ''} aria-label="${t('notInRecipe')}"></li>`)).join('')
       : (r.ingredients || []).map((i, n, all) => `${i.group && i.group !== (all[n - 1] || {}).group ? `<li class="group-head">${esc(i.group)}</li>` : ''}<li>${line(i)}</li>`).join('');
     return `<section class="variant${fav ? ' fav' : ''}">
       <div class="v-top"><a class="thumb" href="#/r/${enc(r.id)}" style="background:${tint(r.id)}" tabindex="-1" aria-hidden="true">${placeholder(r)}${photo(r)}</a>
@@ -476,7 +493,7 @@ function bundleView(id) {
         <button class="star-btn${fav ? ' on' : ''}" data-action="favorite" data-id="${esc(id)}" data-recipe="${esc(r.id)}" aria-pressed="${fav}" aria-label="${fav ? t('unmarkFavorite', r.title) : t('markFavorite', r.title)}" title="${t('favorite')}">${svg(I.star, 20)}</button>
       </div>
       ${fav ? `<p class="fav-label">${t('favorite')}</p>` : ''}
-      <p class="meta">${r.time ? `${svg(I.clock, 14)}${esc(r.time)} · ` : ''}${cmp && cmp.servings !== (r.servings || 2) ? t('compareServings', cmp.servings, r.servings || 2) : t('servingsShort', r.servings || 2)}</p>
+      <p class="meta">${r.time ? `${svg(I.clock, 14)}${esc(r.time)} · ` : ''}${portions(r, c)}</p>
       <h3>${t('ingredients')}</h3></div>
       <ul class="v-ing">${ing || `<li class="muted">${t('noIngredients')}</li>`}</ul>
       <div class="v-rest">${(r.steps || []).length ? `<h3>${t('steps')}</h3><ol class="v-steps">${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
@@ -497,7 +514,9 @@ function bundleView(id) {
       <button class="btn small" data-action="variant-new" data-id="${esc(id)}" data-recipe="${esc((list_.find((r) => r.id === v.favorite) || list_[0]).id)}">${svg(I.plus, 16)}${t('ownVariant')}</button>
       ${list_.length > 1 ? `<button class="btn small" id="compare-btn" data-action="compare" data-id="${esc(id)}">${cmp ? t('compareOff') : t('compareOn')}</button>` : ''}
     </div>` : ''}
-    ${cmp ? `<p class="muted small">${t('compareHint', cmp.servings)}</p>` : ''}
+    ${!cmp ? '' : cmp.factors
+      ? `<div class="row pin-line"><p class="strong small">${t('pinned', `${formatAmount(ui.pin.amount)} ${ui.pin.unit} ${ui.pin.name.split(/[,(]/)[0].trim()}`)}</p><button class="btn small" data-action="pin-reset">${t('pinReset', cmp.servings)}</button></div>`
+      : `<p class="muted small">${t('compareHint', cmp.servings)}</p>`}
     <div class="compare${cmp ? ' aligned' : ''}"${cmp ? ` style="--rows:${cmp.rows.length}"` : ''}>${list_.map(col).join('')}</div>`;
 }
 
@@ -768,6 +787,21 @@ function saveShopForm(f) {
   else if (f.name.value.trim()) S.updateShopping(f.dataset.id, { name: f.name.value.trim(), qty: f.qty.value.trim() });
   render();
 }
+// the amount set while comparing; an unchanged value changes nothing
+function savePin(f) {
+  if (!f || !ui.pinEdit || ui.pinEdit.recipe !== f.dataset.recipe || ui.pinEdit.index !== Number(f.dataset.index)) return;
+  ui.pinEdit = null;
+  const amount = parseAmount(f.amount.value);
+  if (f.amount.value.trim() !== f.amount.defaultValue) {
+    if (amount > 0) ui.pin = { recipe: f.dataset.recipe, index: Number(f.dataset.index), name: f.dataset.name, unit: f.dataset.unit, amount };
+    else toast(t('pinInvalid'));
+  }
+  render();
+}
+app.addEventListener('focusout', (e) => {
+  const f = e.target.closest && e.target.closest('.pin-form');
+  if (f) setTimeout(() => savePin(f), 250); // a click on another amount or a button runs first
+});
 // leaving the fields saves; Escape cancels
 app.addEventListener('focusout', (e) => {
   const f = e.target.closest && e.target.closest('form.shop-form, form.list-form');
@@ -856,7 +890,14 @@ app.addEventListener('click', (e) => {
   switch (act) {
     case 'filter': ui.filter = el.dataset.key; render(); break;
     case 'layout': ui.layout = el.dataset.key; localStorage.setItem('crumbs.layout', ui.layout); render(); break;
-    case 'compare': ui.compare = ui.compare === id ? null : id; render(); break;
+    case 'compare': ui.compare = ui.compare === id ? null : id; ui.pin = ui.pinEdit = null; render(); break;
+    case 'pin-edit':
+      savePin(app.querySelector('.pin-form')); // another amount was still open
+      ui.pinEdit = { recipe: el.dataset.recipe, index: Number(el.dataset.index) };
+      render();
+      document.getElementById('pin-in')?.select();
+      break;
+    case 'pin-reset': ui.pin = ui.pinEdit = null; render(); break;
     case 'samples': SAMPLES().forEach((r) => S.saveRecipe(r)); toast(t('samplesLoaded')); break;
     case 'servings': {
       const r = S.recipe(id);
@@ -957,6 +998,7 @@ app.addEventListener('input', (e) => {
 
 app.addEventListener('keydown', (e) => {
   const item = e.target.closest && e.target.closest('.shop-item');
+  if (e.key === 'Escape' && ui.pinEdit) { ui.pinEdit = null; render(); return; }
   if (e.key === 'Escape' && ui.shopEditing) { ui.shopEditing = null; render(); return; }
   if (item && !ui.shopEditing && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { // keyboard way to move a row
     e.preventDefault();
@@ -1039,6 +1081,7 @@ app.addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
   const v = Object.fromEntries(new FormData(f));
+  if (f.dataset.form === 'pin') { savePin(f); return; }
   if (f.dataset.form === 'shop-item' || f.dataset.form === 'shop-list') { saveShopForm(f); return; }
   if (f.dataset.form === 'recipe') {
     if (ui.draft && ui.draft.id === f.dataset.id) ui.draft = null; // saved: the new variant stays
@@ -1217,7 +1260,7 @@ async function exportPdf(r) {
 
 S.subscribe(() => {
   if (app.querySelector('form[data-form=recipe], form[data-form=book], form[data-form=bundle], #pick-search')) return; // a sync while typing would otherwise reset the form
-  if (ui.shopEditing || ui.sorting) return; // typing a name or dragging a row: a sync must not redraw under the finger
+  if (ui.shopEditing || ui.pinEdit || ui.sorting) return; // typing a name or dragging a row: a sync must not redraw under the finger
   if (app.querySelector('.place-book')) return; // tick lists: the checkbox already shows the change, a redraw would steal fast clicks
   render();
 });
@@ -1229,6 +1272,7 @@ addEventListener('hashchange', (e) => {
   if (location.hash.startsWith('#/v/') && /^#\/?(b\/|$)/.test(from)) ui.vBack = from; // a variants page returns to its list or book
   ui.confirmDelete = null;
   ui.shopEditing = null;
+  ui.pinEdit = null;
   ui.listDelete = null;
   const r = route();
   if (ui.draft && !(r.view === 'edit' && r.id === ui.draft.id)) { S.deleteRecipe(ui.draft.id); ui.draft = null; } // cancelled new variant
