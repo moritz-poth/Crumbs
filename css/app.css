@@ -427,10 +427,19 @@ img.photo.loaded { opacity: 1; }
 .v-ing .amt { font-weight: 700; }
 .v-steps { padding-left: 20px; }
 .v-steps li { padding: 3px 0; }
+.v-rest { flex: 1; display: flex; flex-direction: column; }
 .variant-actions { margin-top: auto; padding-top: 14px; flex-wrap: wrap; }
+/* comparing: all columns share the rows of one grid (head, one per ingredient, rest); two columns fit on a phone */
+.compare.aligned { display: grid; grid-auto-flow: column; grid-auto-columns: min(300px, 43vw); grid-template-rows: auto repeat(var(--rows), auto) 1fr; gap: 0 10px; }
+.aligned .variant { display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; padding-inline: 10px; hyphens: auto; }
+.aligned .v-ing { display: grid; grid-row: 2 / -2; grid-template-rows: subgrid; }
+.aligned .v-top { display: flex; flex-direction: column; }
+.aligned .v-top h3 { margin-top: auto; padding-top: 14px; }
+.aligned .variant-title { font-size: 15px; }
 @media (min-width: 900px) {
   .grid.as-list { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; column-gap: 28px; }
   /* variants run to the window's right edge (sidebar 240 + main padding 40), not to the end of the text column */
   .compare { width: calc(100vw - 280px); margin: 0; padding: 2px 40px 16px 0; scroll-padding-inline: 0; }
   .variant { flex: 1 0 280px; max-width: 360px; }
+  .compare.aligned { grid-auto-columns: minmax(240px, 360px); }
 }

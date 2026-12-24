@@ -36,6 +36,9 @@ deletions are tombstones (`deleted: true`).
   `bundle: <id>`. Lists show the variants of one bundle as one stacked card (`#/v/<id>`: columns side by side, favourite
   first, "Als Vorlage" copies a variant into the bundle). Shares leave bundles out. Older versions (< 0.10.0) drop both
   when they sync – update all devices before bundling. The VideoAnalyzer keeps `bundle` when it re-sends a recipe.
+- Comparing variants (0.20.0): button on the variants page (`ui.compare`, view state only, nothing saved).
+  `compareIngredients()` in `core.js` scales to the largest servings of the variants, puts ingredients with the same head noun
+  in one row and unifies units per row; the columns share the rows through CSS subgrid.
 - Placeholder icons (0.12.0): `js/icons.js` (23 ink icons, drawn on the canvas boards "Rezept-Icons", generator in
   `design/recipe-icons/`). `iconFor()` in `core.js` picks one from tags and title (compound words: the last part wins),
   a recipe may carry `icon: <key>` chosen in the form ("Bild ohne Foto"). Older versions (< 0.12.0) drop `icon`

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseIngredient, parseRange, formatIngredient, formatAmount, covers, checkRecipe, suggest, mergeData, normalizeImport, sourceLabel, iconFor, makeShare } from '../js/core.js';
+import { parseIngredient, parseRange, formatIngredient, formatAmount, covers, checkRecipe, suggest, mergeData, normalizeImport, sourceLabel, iconFor, makeShare, compareIngredients } from '../js/core.js';
 import { ICONS } from '../js/icons.js';
 import { de } from '../js/i18n.js';
 
@@ -281,4 +281,31 @@ test('formatIngredient shows units in the plural above 1', () => {
   assert.equal(formatIngredient({ amount: 3, unit: 'Bund' }), '3 Bund');
   assert.equal(formatIngredient({ amount: 3, unit: 'g' }), '3 g');
   assert.equal(parseIngredient('3 Blätter Lorbeer').unit, 'Blatt'); // stored singular
+});
+
+test('compareIngredients aligns the same ingredients, scales to the largest servings and unifies units', () => {
+  const rec = (servings, list) => ({ servings, ingredients: list.map((x) => parseIngredient(x)) });
+  const a = rec(2, ['4 Tassen Wasser', '2 EL Sojasauce', '1 EL Chiliöl', '3 Knoblauchzehen, gehackt', '1 EL Limettensaft', '1 EL Süße Chilipaste', '200 g Sojabohnen', '1 EL Maisstärke (mit 4 EL Wasser vermischt)']);
+  const b = rec(1, ['1 Tomate', '1 l Wasser', '1 TL helle Sojasauce', '1 EL neutrales Öl', '1-2 Zehen Knoblauch', 'Saft von 1 Limette', '1 EL Nam Prik Pao (thailändische Chilipaste)', '1 EL Douchi (fermentierte schwarze Bohnen)', '1 EL warmes Wasser']);
+  const before = JSON.stringify([a, b]);
+  const { servings, rows } = compareIngredients([a, b]);
+  const show = rows.map((r) => r.map((c) => c.map((i) => `${formatIngredient(i)} ${i.name}`.trim()).join(' / ')));
+  assert.equal(servings, 2);
+  assert.deepEqual(show, [
+    ['960 ml Wasser', '2000 ml Wasser / 30 ml warmes Wasser'],
+    ['6 TL Sojasauce', '2 TL helle Sojasauce'],
+    ['3 Stk. Knoblauchzehen, gehackt', '2–4 Zehen Knoblauch'],
+    ['1 EL Limettensaft', 'Saft von 1 Limette'],
+    ['1 EL Süße Chilipaste', '2 EL Nam Prik Pao (thailändische Chilipaste)'],
+    ['1 EL Chiliöl', ''],
+    ['200 g Sojabohnen', ''],
+    ['1 EL Maisstärke (mit 4 EL Wasser vermischt)', ''],
+    ['', '2 Stk. Tomate'],
+    ['', '2 EL neutrales Öl'],
+    ['', '2 EL Douchi (fermentierte schwarze Bohnen)'],
+  ]);
+  assert.equal(compareIngredients([b, a]).servings, 2);
+  assert.equal(compareIngredients([rec(2, ['20 g Lauch', '4 Knoblauchzehen'])]).rows.length, 2);
+  assert.equal(compareIngredients([rec(2, ['1 EL Thai-Süßchili-Paste']), rec(2, ['1 EL Thai-Chili-Paste'])]).rows.length, 1);
+  assert.equal(JSON.stringify([a, b]), before); // the recipes themselves stay untouched
 });

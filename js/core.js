@@ -112,7 +112,7 @@ export function formatIngredient(ing, factor = 1) {
 const SYNONYMS = {
   lauchzwiebel: 'frühlingszwiebel', schalotte: 'zwiebel', hühnchen: 'hähnchen', huhn: 'hähnchen', hähnchenbrust: 'hähnchen',
   paradeiser: 'tomate', erdapfel: 'kartoffel', schlagsahne: 'sahne', obers: 'sahne', topfen: 'quark', karfiol: 'blumenkohl',
-  porree: 'lauch', knoblauchzehe: 'knoblauch', paprikaschote: 'paprika', zucchino: 'zucchini', limone: 'limette',
+  porree: 'lauch', knoblauchzehe: 'knoblauch', paprikaschote: 'paprika', zucchino: 'zucchini', limone: 'limette', zitronegras: 'zitronengras',
 };
 
 const stem = (w) => (w.length > 4 ? w.replace(/(en|n|e|s)$/, '') : w);
@@ -162,6 +162,77 @@ export function suggest(recipes, pantryNames, staples, maxMissing = 2) {
   }
   const order = (a, b) => a.missing.length - b.missing.length || b.hits - a.hits || a.recipe.title.localeCompare(b.recipe.title, 'de');
   return { now: now_.sort(order), soon: soon.sort(order) };
+}
+
+// --- comparing the variants of one dish: the same ingredient of every recipe in one row ---
+
+// heads too broad to match by word ending: "Chiliöl" is no "Öl", "Sojabohnen" are no "schwarze Bohnen"
+const BROAD = new Set(['öl', 'ei', 'eis', 'reis', 'sauce', 'paste', 'saft', 'brühe', 'milch', 'pulver', 'stärke', 'bohnen', 'zwiebel', 'kartoffel', 'butter',
+  'essig', 'käse', 'zucker', 'mehl', 'pfeffer', 'fleisch', 'nuss', 'wurzel', 'blätter', 'samen', 'creme', 'wein', 'brot', 'kohl', 'lauch'].map(stem));
+
+// the noun that names an ingredient, as a stem: "frischer Ingwer, gerieben" → ingwer. German nouns are capitalised
+// and the last one is the head; hyphenated compounds count as one word ("Thai-Chili-Paste" → thaichilipaste)
+function headNoun(text, needNoun = false) {
+  const s = text.replace(/^\s*oder\s+/, '').replace(/\bSaft\s+(?:von|einer|eines)\s+(?:[\d½¼]+\s+|einer\s+)?(\p{L}+?)n?(?=[\s,]|$)/u, '$1nsaft')
+    .split(/[,;+/]|\s(?:zum|zur|nach|oder|und|aus|für|in|mit|ohne|von|Type?)\s/)[0];
+  const nouns = s.match(/(?<![\p{L}-])\p{Lu}[\p{L}-]*/gu) || (needNoun ? [] : s.match(/\p{L}[\p{L}-]*/gu)) || [];
+  if (!nouns.length) return '';
+  const w = nouns[nouns.length - 1].toLowerCase().replace(/-/g, '').replace(/so(ß|ss)e/, 'sauce').replace(/^(?:thai)?(?:süß)?(?=chili)/, '').replace('pfefferkorn', 'pfeffer').replace(/^rinder?hack(?:fleisch)?$/, 'rindfleisch')
+    .replace(/^eier$/, 'ei').replace(/^(?:speise|pflanzen|raps|sonnenblumen)öl$/, 'öl')
+    .replace(/^(?:hähnchen|hühner|hühnchen)(?:brust|brüste|keulen?|schenkel|flügel|filets?|brustfilets?)$/, 'hähnchen')
+    .replace(/(?<=\p{L}{5})(?:zehen?|stängel|stangen?|knollen?)$/u, '');
+  return SYN_STEM[stem(w)] || stem(w);
+}
+
+// head noun plus, if there is one, the other name in brackets: "Douchi (fermentierte schwarze Bohnen)"
+function nameKeys(name) {
+  const inner = (name.match(/\(([^()]*)\)/) || [])[1] || '';
+  const alias = /\d|^\s*(?:aus|mit|in|ohne|für|zum|zur|nach)\s/.test(inner) ? '' : headNoun(inner, true);
+  return [headNoun(name.replace(/\(.*?\)/g, ' ')) || name.trim().toLowerCase(), alias].filter(Boolean);
+}
+const endsIn = (a, b) => b.length >= 4 && !BROAD.has(b) && a.endsWith(b);
+
+const ML = { ml: 1, cl: 10, dl: 100, l: 1000, TL: 5, EL: 15, Tasse: 240, cup: 240, tbsp: 15, tsp: 5, 'fl oz': 30, pt: 473, qt: 946 };
+const GRAM = { g: 1, kg: 1000, mg: 0.001, oz: 28.35, lb: 453.6 };
+const SPOONS = ['TL', 'EL', 'tsp', 'tbsp'];
+
+// different units of the same kind become one: spoons → TL, other volumes → ml, weights → g. Other units stay.
+function sameUnits(cells) {
+  const all = cells.flat().filter((i) => i.amount !== null && i.amount !== undefined);
+  for (const table of [ML, GRAM]) {
+    const own = all.filter((i) => normalizeUnit(i.unit) in table);
+    const units = new Set(own.map((i) => normalizeUnit(i.unit)));
+    if (units.size < 2) continue;
+    const to = table === GRAM ? 'g' : [...units].every((u) => SPOONS.includes(u)) ? 'TL' : 'ml';
+    for (const i of own) {
+      const k = table[normalizeUnit(i.unit)] / table[to];
+      i.amount *= k;
+      if (i.amountMax) i.amountMax *= k;
+      i.unit = to;
+    }
+  }
+}
+
+// → { servings, rows }: every row holds one cell per recipe, a cell the matching ingredients (none = []; two when
+// the recipe uses it twice). Amounts are scaled to the largest servings (scaling down gives half eggs). What most recipes share comes first.
+export function compareIngredients(recipes) {
+  const servings = Math.max(...recipes.map((r) => r.servings || 2));
+  const rows = [];
+  recipes.forEach((r, n) => {
+    const factor = servings / (r.servings || 2);
+    for (const ing of r.ingredients || []) {
+      const keys = nameKeys(ing.name);
+      const row = rows.find((x) => keys.some((k) => x.keys.includes(k)))
+        || rows.find((x) => keys.some((k) => x.keys.some((o) => endsIn(k, o) || endsIn(o, k))));
+      const scaled = { ...ing, amount: (ing.amount ?? null) === null ? null : ing.amount * factor, ...(ing.amountMax ? { amountMax: ing.amountMax * factor } : {}) };
+      if (row) { row.keys.push(...keys); row.cells[n].push(scaled); }
+      else rows.push({ keys, cells: recipes.map((_, c) => (c === n ? [scaled] : [])) });
+    }
+  });
+  const shared = (cells) => cells.filter((c) => c.length).length;
+  const out = rows.map((x) => x.cells).sort((a, b) => shared(b) - shared(a));
+  out.filter((c) => shared(c) > 1).forEach(sameUnits);
+  return { servings, rows: out };
 }
 
 // --- sync: every list item carries id + updatedAt; deletions stay as tombstones so they win on other devices ---

@@ -1,12 +1,12 @@
 import * as S from './store.js';
 import { t, de } from './i18n.js';
-import { checkRecipe, suggest, formatIngredient, formatRange, normalizeUnit, parseRange, UNIT_GROUPS, sourceLabel, iconFor, recipesIn, BOOK_COLORS, bookPalette, makeShare, unpackShare } from './core.js';
+import { checkRecipe, compareIngredients, suggest, formatIngredient, formatRange, normalizeUnit, parseRange, UNIT_GROUPS, sourceLabel, iconFor, recipesIn, BOOK_COLORS, bookPalette, makeShare, unpackShare } from './core.js';
 import { SAMPLES } from './sample.js';
 import { recipePdf } from './pdf.js';
 import { ICONS } from './icons.js';
 import Sortable from './vendor/sortable.esm.js';
 
-export const VERSION = '0.19.2';
+export const VERSION = '0.20.0';
 const app = document.getElementById('app');
 const ui = { layout: localStorage.getItem('crumbs.layout') === 'list' ? 'list' : 'grid', query: '', filter: 'all', servings: {}, confirmDelete: null, bookCat: {}, backTo: '#/', vBack: '#/' };
 
@@ -462,24 +462,28 @@ function bundleView(id) {
   if (!v) return notFound();
   const list_ = S.variants(id).sort((a, b) => (b.id === v.favorite) - (a.id === v.favorite));
   const enc = encodeURIComponent;
-  const col = (r) => {
+  const cmp = ui.compare === id && list_.length > 1 ? compareIngredients(list_) : null;
+  const line = (i) => `${(i.amount ?? null) !== null || i.unit ? `<span class="amt">${esc(formatIngredient(i))}</span> ` : ''}${esc(i.name)}`;
+  const col = (r, c) => {
     const fav = r.id === v.favorite;
-    const ing = (r.ingredients || []).map((i, n, all) => `${i.group && i.group !== (all[n - 1] || {}).group ? `<li class="group-head">${esc(i.group)}</li>` : ''}<li>${(i.amount ?? null) !== null || i.unit ? `<span class="amt">${esc(formatIngredient(i))}</span> ` : ''}${esc(i.name)}</li>`).join('');
+    const ing = cmp
+      ? cmp.rows.map((cells) => (cells[c].length ? `<li>${cells[c].map((i) => `<div>${line(i)}</div>`).join('')}</li>` : `<li aria-label="${t('notInRecipe')}"></li>`)).join('')
+      : (r.ingredients || []).map((i, n, all) => `${i.group && i.group !== (all[n - 1] || {}).group ? `<li class="group-head">${esc(i.group)}</li>` : ''}<li>${line(i)}</li>`).join('');
     return `<section class="variant${fav ? ' fav' : ''}">
-      <a class="thumb" href="#/r/${enc(r.id)}" style="background:${tint(r.id)}" tabindex="-1" aria-hidden="true">${placeholder(r)}${photo(r)}</a>
+      <div class="v-top"><a class="thumb" href="#/r/${enc(r.id)}" style="background:${tint(r.id)}" tabindex="-1" aria-hidden="true">${placeholder(r)}${photo(r)}</a>
       <div class="variant-head">
         <a class="variant-title" href="#/r/${enc(r.id)}">${esc(r.title)}</a>
         <button class="star-btn${fav ? ' on' : ''}" data-action="favorite" data-id="${esc(id)}" data-recipe="${esc(r.id)}" aria-pressed="${fav}" aria-label="${fav ? t('unmarkFavorite', r.title) : t('markFavorite', r.title)}" title="${t('favorite')}">${svg(I.star, 20)}</button>
       </div>
       ${fav ? `<p class="fav-label">${t('favorite')}</p>` : ''}
-      <p class="meta">${r.time ? `${svg(I.clock, 14)}${esc(r.time)} · ` : ''}${t('servingsShort', r.servings || 2)}</p>
-      <h3>${t('ingredients')}</h3>
+      <p class="meta">${r.time ? `${svg(I.clock, 14)}${esc(r.time)} · ` : ''}${cmp && cmp.servings !== (r.servings || 2) ? t('compareServings', cmp.servings, r.servings || 2) : t('servingsShort', r.servings || 2)}</p>
+      <h3>${t('ingredients')}</h3></div>
       <ul class="v-ing">${ing || `<li class="muted">${t('noIngredients')}</li>`}</ul>
-      ${(r.steps || []).length ? `<h3>${t('steps')}</h3><ol class="v-steps">${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+      <div class="v-rest">${(r.steps || []).length ? `<h3>${t('steps')}</h3><ol class="v-steps">${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
       <div class="row variant-actions">
         <button class="btn small" data-action="variant-new" data-id="${esc(id)}" data-recipe="${esc(r.id)}" aria-label="${t('asTemplateLabel', r.title)}">${svg(I.plus, 16)}${t('asTemplate')}</button>
         <button class="btn small" data-action="unbundle" data-id="${esc(r.id)}" aria-label="${t('unbundleLabel', r.title)}">${t('unbundle')}</button>
-      </div>
+      </div></div>
     </section>`;
   };
   return `<div class="book-bar">
@@ -491,8 +495,10 @@ function bundleView(id) {
     ${list_.length ? `<div class="row bundle-actions">
       <a class="btn primary small" href="#/vpick/${enc(list_[0].id)}">${svg(I.plus, 16)}${t('newVariant')}</a>
       <button class="btn small" data-action="variant-new" data-id="${esc(id)}" data-recipe="${esc((list_.find((r) => r.id === v.favorite) || list_[0]).id)}">${svg(I.plus, 16)}${t('ownVariant')}</button>
+      ${list_.length > 1 ? `<button class="btn small" id="compare-btn" data-action="compare" data-id="${esc(id)}">${cmp ? t('compareOff') : t('compareOn')}</button>` : ''}
     </div>` : ''}
-    <div class="compare">${list_.map(col).join('')}</div>`;
+    ${cmp ? `<p class="muted small">${t('compareHint', cmp.servings)}</p>` : ''}
+    <div class="compare${cmp ? ' aligned' : ''}"${cmp ? ` style="--rows:${cmp.rows.length}"` : ''}>${list_.map(col).join('')}</div>`;
 }
 
 function bundleForm(id) {
@@ -850,6 +856,7 @@ app.addEventListener('click', (e) => {
   switch (act) {
     case 'filter': ui.filter = el.dataset.key; render(); break;
     case 'layout': ui.layout = el.dataset.key; localStorage.setItem('crumbs.layout', ui.layout); render(); break;
+    case 'compare': ui.compare = ui.compare === id ? null : id; render(); break;
     case 'samples': SAMPLES().forEach((r) => S.saveRecipe(r)); toast(t('samplesLoaded')); break;
     case 'servings': {
       const r = S.recipe(id);
