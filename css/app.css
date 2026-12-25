@@ -68,12 +68,13 @@ h2 { margin: 22px 0 10px; font-size: 20px; font-weight: 700; }
   .nav.in-book .nav-item.active { background: transparent; }
   .nav-sub:hover, .nav-item:hover { color: var(--text); }
   .nav-sub.active { background: var(--p1); color: var(--text); font-weight: 700; }
-  .main { padding: 40px 40px 60px; max-width: 980px; margin: 0; }
+  .main { padding: 40px 40px 60px; max-width: none; margin: 0; } /* the content follows the window width */
   .only-phone { display: none !important; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)) !important; }
   /* .main prefix: these must beat the phone rules further down */
   .main .recipe { margin: 0; }
-  .main .hero { border-radius: 24px; height: 240px; }
+  .main .hero { border-radius: 24px; height: max(240px, 18vw); } /* grows along, or a photo would be cut to a strip */
+  .steps li span, .notes { max-width: 90ch; } /* readable line length in wide windows */
   .main .float-btn { top: 16px; }
   .main .sheet { margin-top: 0; background: transparent; border-radius: 0; padding: 24px 0 0; }
   .main .sheet h1 { font-size: 32px; }
@@ -443,9 +444,9 @@ img.photo.loaded { opacity: 1; }
 .pin-line { margin: 0 0 14px; }
 .pin-line p { margin: 0; }
 @media (min-width: 900px) {
-  .grid.as-list { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; column-gap: 28px; }
-  /* variants run to the window's right edge (sidebar 240 + main padding 40), not to the end of the text column */
+  .grid.as-list { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)) !important; column-gap: 28px; }
+  /* variants run to the window's right edge (sidebar 240 + main padding 40), over the main padding */
   .compare { width: calc(100vw - 280px); margin: 0; padding: 2px 40px 16px 0; scroll-padding-inline: 0; }
-  .variant { flex: 1 0 280px; max-width: 360px; }
-  .compare.aligned { grid-auto-columns: minmax(280px, 360px); }
+  .variant { flex: 1 0 280px; }
+  .compare.aligned { grid-auto-columns: minmax(280px, 1fr); }
 }
